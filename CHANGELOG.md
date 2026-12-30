@@ -1,5 +1,11 @@
 # Historique des versions
 
+## v1.1.2
+
+**Corrections**
+- **Overlay** : il s'ouvrait trop grand et sa position était multipliée par le zoom à chaque ouverture, jusqu'à sortir de l'écran (l'overlay semblait ne plus fonctionner). Taille et position sont maintenant correctes, et une position enregistrée hors de l'écran est ignorée.
+- **Économie** : quand la fenêtre est réduite, l'appli ne redessine presque plus.
+
 ## v1.1.1
 
 **Corrections**

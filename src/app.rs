@@ -1108,13 +1108,26 @@ impl GamePulse {
 
     // ----- overlay -----
 
+    /// Vrai si une position est bien dans l'ecran (quand sa taille est connue).
+    fn on_screen(&self, pos: [i32; 2]) -> bool {
+        match self.monitor {
+            Some((w, h)) => (pos[0] as f32) < w - 60.0 && (pos[1] as f32) < h - 60.0,
+            None => true,
+        }
+    }
+
     fn show_overlay(&mut self, ctx: &egui::Context) {
         let theme = self.theme;
         let zoom = self.zoom;
         let rows = self.overlay_rows();
         if self.overlay_start.is_none() {
             self.overlay_start = match self.settings.overlay_pos {
-                Some(p) => Some(pos2(p[0] as f32, p[1] as f32)),
+                Some(p) if valid_position(p) && self.on_screen(p) => {
+                    Some(pos2(p[0] as f32, p[1] as f32))
+                }
+                Some(_) => self
+                    .monitor
+                    .map(|(w, _)| pos2(w - OVERLAY_SIZE[0] * zoom - 30.0, 30.0)),
                 None => self
                     .monitor
                     .map(|(w, _)| pos2(w - OVERLAY_SIZE[0] * zoom - 30.0, 30.0)),
@@ -1122,14 +1135,15 @@ impl GamePulse {
         }
         let mut builder = ViewportBuilder::default()
             .with_title("Game Pulse - overlay")
-            .with_inner_size([OVERLAY_SIZE[0] * zoom, OVERLAY_SIZE[1] * zoom])
+            .with_inner_size([OVERLAY_SIZE[0], OVERLAY_SIZE[1]])
             .with_decorations(false)
             .with_transparent(true)
             .with_always_on_top()
             .with_taskbar(false)
             .with_resizable(false);
         if let Some(p) = self.overlay_start {
-            builder = builder.with_position(p);
+            // egui multiplie lui-même la position et la taille par le zoom.
+            builder = builder.with_position(p / zoom.max(0.1));
         }
 
         let mut close = false;
@@ -1182,8 +1196,10 @@ impl GamePulse {
             },
         );
         if let Some(rect) = outer {
-            self.settings.overlay_pos =
-                Some([(rect.min.x * zoom) as i32, (rect.min.y * zoom) as i32]);
+            let pos = [(rect.min.x * zoom) as i32, (rect.min.y * zoom) as i32];
+            if valid_position(pos) && self.on_screen(pos) {
+                self.settings.overlay_pos = Some(pos);
+            }
         }
         if close {
             self.overlay_open = false;
@@ -1292,7 +1308,14 @@ impl eframe::App for GamePulse {
         // Prochaine image : vitesse choisie tant que quelque chose bouge, plus calme sinon.
         let fps = display::fps_mode(&self.settings.fps).fps;
         let active = self.moving || self.popup.is_some();
-        let wanted = if active { fps } else { fps.min(15) };
+        let minimized = ctx.input(|i| i.viewport().minimized).unwrap_or(false);
+        let wanted = if minimized && !self.overlay_open {
+            2
+        } else if active {
+            fps
+        } else {
+            fps.min(15)
+        };
         ctx.request_repaint_after(Duration::from_millis(display::frame_interval_ms(wanted)));
     }
 
