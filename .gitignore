@@ -1,0 +1,6 @@
+/target
+/dist
+build_log.txt
+selftest.txt
+selftest_settings.json
+*.tmp

@@ -1,0 +1,13 @@
+//! Game Pulse : moniteur de performances pour joueurs (Windows).
+
+pub mod app;
+pub mod history;
+pub mod layouts;
+pub mod sampler;
+pub mod sensors;
+pub mod settings;
+pub mod theme;
+pub mod widgets;
+
+pub const APP_NAME: &str = "Game Pulse";
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
