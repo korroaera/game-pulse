@@ -1,5 +1,10 @@
 # Historique des versions
 
+## v1.1.5
+
+**Corrections**
+- **Courbes qui « pètent un câble » au bout d'un moment** : quand la fenêtre était assez étroite, l'appli ne gardait qu'un point sur deux, et ce choix changeait à chaque nouvelle mesure. Les pics apparaissaient et disparaissaient d'une image à l'autre. Tous les points sont maintenant tracés, donc la courbe glisse sans sauter.
+
 ## v1.1.4
 
 **Corrections**

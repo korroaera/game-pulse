@@ -395,6 +395,20 @@ pub fn decimate(points: &[Pos2], max: usize) -> Vec<Pos2> {
     out
 }
 
+/// Nombre maximal de points tracés par courbe. L'historique n'en contient qu'environ 480 :
+/// on les trace tous. Garder « un point sur deux » selon la largeur faisait sauter la courbe,
+/// car à chaque nouvelle mesure le choix des points changeait (les pics apparaissaient et disparaissaient).
+pub const MAX_DRAWN_POINTS: usize = 1200;
+
+/// Points réellement tracés : tous, sauf si il y en a une quantité démesurée.
+pub fn drawn_points(raw: Vec<Pos2>) -> Vec<Pos2> {
+    if raw.len() <= MAX_DRAWN_POINTS {
+        raw
+    } else {
+        decimate(&raw, MAX_DRAWN_POINTS)
+    }
+}
+
 fn axis_label(axis: Axis, fraction: f32, y_max: f32) -> String {
     match axis {
         Axis::Percent => format!("{}", (fraction * 100.0).round() as i32),
@@ -441,7 +455,7 @@ pub fn draw_graph(
     }
 
     let clipped = painter.with_clip_rect(plot.expand(3.0));
-    let max_points = (plot.width() / 1.5).max(30.0) as usize;
+
     for item in series {
         let raw = graph_points(
             view.times,
@@ -454,7 +468,7 @@ pub fn draw_graph(
         if raw.len() < 2 {
             continue;
         }
-        let points = decimate(&raw, max_points);
+        let points = drawn_points(raw);
         let mut mesh = Mesh::default();
         for (i, point) in points.iter().enumerate() {
             mesh.colored_vertex(*point, with_alpha(item.color, 60));
@@ -966,6 +980,25 @@ pub fn draw_fps_cell(painter: &Painter, rect: Rect, theme: &Theme, mode: &FpsMod
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn la_courbe_ne_perd_aucun_point() {
+        // L'historique complet (480 mesures, ou un peu plus) est tracé en entier, quelle que soit la largeur.
+        for count in [100usize, 480, 481, 900, MAX_DRAWN_POINTS] {
+            let raw: Vec<Pos2> = (0..count).map(|i| pos2(i as f32, (i % 7) as f32)).collect();
+            assert_eq!(drawn_points(raw.clone()), raw, "{count} points");
+        }
+        // Quand une mesure arrive et que la plus ancienne sort, les points restent les memes (rien ne saute).
+        let before: Vec<Pos2> = (0..481).map(|i| pos2(i as f32, (i % 5) as f32)).collect();
+        let after: Vec<Pos2> = (1..482).map(|i| pos2(i as f32, (i % 5) as f32)).collect();
+        assert_eq!(
+            drawn_points(before.clone())[1..],
+            drawn_points(after.clone())[..480]
+        );
+        // Au-delà de la limite, on réduit quand même.
+        let huge: Vec<Pos2> = (0..5000).map(|i| pos2(i as f32, 0.0)).collect();
+        assert!(drawn_points(huge).len() <= MAX_DRAWN_POINTS + 1);
+    }
 
     fn deque_f32(values: &[f32]) -> VecDeque<f32> {
         values.iter().copied().collect()
