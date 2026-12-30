@@ -669,6 +669,8 @@ pub fn pill_button(ui: &Ui, rect: Rect, theme: &Theme, pill: &Pill) -> Response 
 pub enum WinIcon {
     Minimize,
     Close,
+    /// Les trois traits du menu.
+    Menu,
 }
 
 /// Bouton rond de la barre de titre (réduire / fermer).
@@ -699,6 +701,11 @@ pub fn icon_button(ui: &Ui, rect: Rect, theme: &Theme, id: &str, icon: WinIcon) 
         WinIcon::Close => {
             painter.line_segment([c + vec2(-5.0, -5.0), c + vec2(5.0, 5.0)], stroke);
             painter.line_segment([c + vec2(-5.0, 5.0), c + vec2(5.0, -5.0)], stroke);
+        }
+        WinIcon::Menu => {
+            for dy in [-5.0_f32, 0.0, 5.0] {
+                painter.line_segment([c + vec2(-7.0, dy), c + vec2(7.0, dy)], stroke);
+            }
         }
     }
     response

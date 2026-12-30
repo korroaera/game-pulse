@@ -141,7 +141,7 @@ pub fn estimate_title_rows(window_width: f32) -> usize {
     let available = (window_width - 2.0 * MARGIN_X).max(100.0);
     plan_title(
         &[96.0, 72.0, 92.0, 108.0, 104.0, 78.0],
-        300.0,
+        338.0,
         80.0,
         available,
         8.0,

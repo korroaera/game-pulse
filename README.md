@@ -68,6 +68,7 @@ Les mesures sont prises **4 fois par seconde**. La carte graphique et le classem
 | **ÉPINGLER** | Garde la fenêtre principale au premier plan, au-dessus des autres. |
 | **OVERLAY** | Affiche ou cache le petit affichage transparent qui reste au-dessus du jeu. |
 | **REC** | Démarre ou arrête l'enregistrement d'une session dans un fichier CSV. |
+| **Trois traits** (à gauche du logo) | Ouvre le menu des pages : **Tableau de bord** (l'affichage habituel) et **Ventilateurs** (page vide pour l'instant, le contrôle viendra plus tard). |
 | **—** et **✕** | Réduire et fermer. |
 | **SESSIONS** (en bas) | Ouvre le dossier des enregistrements. |
 

@@ -1,5 +1,10 @@
 # Historique des versions
 
+## v1.2.0
+
+**Nouveautés**
+- **Menu à gauche** : un bouton à trois traits, à gauche du logo, ouvre une liste de pages. Pour l'instant : **Tableau de bord** (l'affichage habituel) et **Ventilateurs**. La page Ventilateurs est vide : le contrôle des ventilateurs sera ajouté plus tard. Pour fermer le menu : clique en dehors, appuie sur Échap, ou choisis une page.
+
 ## v1.1.5
 
 **Corrections**

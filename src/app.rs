@@ -41,6 +41,8 @@ const CHIP_TITLES: [&str; 7] = [
 ];
 const OVERLAY_SIZE: [f32; 2] = [210.0, 150.0];
 const BUTTON_GAP: f32 = 8.0;
+/// Place réservée à gauche du logo pour le bouton du menu (trois traits).
+const MENU_SPACE: f32 = 38.0;
 const LOGO_TEXT: &str = "GAME PULSE";
 
 static SELFTEST_OK: AtomicBool = AtomicBool::new(false);
@@ -76,10 +78,25 @@ enum Action {
     Minimize,
     Close,
     Sessions,
+    Menu,
 }
 
-/// Ce que l'utilisateur a choisi dans un panneau.
+/// Page affichée dans la fenêtre, choisie dans le menu à gauche (bouton à trois traits).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Page {
+    /// L'affichage habituel : jauges, courbes, processus.
+    Dashboard,
+    /// Page du contrôle des ventilateurs (vide pour l'instant).
+    Fans,
+}
+
+/// Les pages du menu, dans l'ordre d'affichage.
+const PAGES: [(Page, &str); 2] = [
+    (Page::Dashboard, "TABLEAU DE BORD"),
+    (Page::Fans, "VENTILATEURS"),
+];
+
+/// Ce que l'utilisateur a choisi dans un panneau.#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Choice {
     Theme(&'static str),
     Layout(&'static str),
@@ -129,6 +146,10 @@ pub struct GamePulse {
     resize_wait: u8,
     /// Essais déjà faits pour sortir du mode agrandi avant de changer la taille.
     unmaximize_tries: u8,
+    /// Page affichée.
+    page: Page,
+    /// Le menu de gauche est ouvert.
+    menu_open: bool,
 }
 
 impl GamePulse {
@@ -177,6 +198,8 @@ impl GamePulse {
             fit_done: false,
             resize_wait: 0,
             unmaximize_tries: 0,
+            page: Page::Dashboard,
+            menu_open: false,
         }
     }
 
@@ -277,6 +300,7 @@ impl GamePulse {
             Some(kind)
         };
         self.popup_scroll = 0.0;
+        self.menu_open = false;
     }
 
     fn toggle_recording(&mut self) {
@@ -352,6 +376,7 @@ impl GamePulse {
         let typed = |key: Key| ctx.input(|i| i.key_pressed(key) && !i.modifiers.command);
         if typed(Key::Escape) {
             self.popup = None;
+            self.menu_open = false;
         }
         if typed(Key::T) {
             self.toggle_popup(PopupKind::Theme);
@@ -643,7 +668,7 @@ impl GamePulse {
         }
 
         let cy = title.min.y + layouts::TITLE_ROW / 2.0;
-        let origin = pos2(title.min.x + 4.0, cy);
+        let origin = pos2(title.min.x + 4.0 + MENU_SPACE, cy);
         let logo_font = font(24.0);
         let glow = with_alpha(theme.accent, 34);
         for (dx, dy) in [(-1.5_f32, -1.5_f32), (1.5, -1.5), (-1.5, 1.5), (1.5, 1.5)] {
@@ -681,6 +706,10 @@ impl GamePulse {
         }
         if icon_button(ui, minimize, theme, "min", WinIcon::Minimize).clicked() {
             actions.push(Action::Minimize);
+        }
+        let menu = Rect::from_center_size(pos2(title.min.x + 17.0, cy), vec2(30.0, 30.0));
+        if icon_button(ui, menu, theme, "menu", WinIcon::Menu).clicked() {
+            actions.push(Action::Menu);
         }
 
         let pills = self.title_pills();
@@ -872,6 +901,105 @@ impl GamePulse {
             pos2(bar.min.x + 34.0, cy - size.y / 2.0),
             galley,
             view.diag_color,
+        );
+    }
+
+    // ----- menu de gauche (bouton à trois traits) -----
+
+    /// Panneau de gauche : la liste des pages. Un clic sur une page l'affiche et ferme le menu.
+    fn draw_menu(&mut self, ui: &Ui, ctx: &egui::Context, full: Rect, title: Rect) {
+        if !self.menu_open {
+            return;
+        }
+        let theme = self.theme;
+        let pointer = ctx.input(|i| i.pointer.interact_pos());
+        let pad = 14.0;
+        let item_height = 46.0;
+        let item_gap = 8.0;
+        let header = 26.0;
+        let width = 250.0_f32.min((full.width() - 2.0 * layouts::MARGIN_X).max(120.0));
+        let height = pad * 2.0 + header + PAGES.len() as f32 * (item_height + item_gap) - item_gap;
+        let panel = Rect::from_min_size(
+            pos2(full.min.x + layouts::MARGIN_X, title.max.y + 6.0),
+            vec2(width, height),
+        );
+
+        let painter = ui.painter();
+        draw_popup_panel(painter, panel, theme);
+        // Bloque les clics sur ce qui est derrière le panneau.
+        ui.interact(
+            panel,
+            ui.scope_id().with("menu_panel"),
+            Sense::click_and_drag(),
+        );
+        painter.text(
+            pos2(panel.min.x + pad + 2.0, panel.min.y + pad + header / 2.0),
+            Align2::LEFT_CENTER,
+            "MENU",
+            font(12.0),
+            theme.dim,
+        );
+        for (index, (page, label)) in PAGES.iter().enumerate() {
+            let top = panel.min.y + pad + header + index as f32 * (item_height + item_gap);
+            let rect = Rect::from_min_size(
+                pos2(panel.min.x + pad, top),
+                vec2(width - 2.0 * pad, item_height),
+            );
+            let response = ui.interact(
+                rect,
+                ui.scope_id().with(("menu_item", index)),
+                Sense::click(),
+            );
+            let hovered = response.hovered();
+            if hovered {
+                ctx.set_cursor_icon(CursorIcon::PointingHand);
+            }
+            let selected = *page == self.page;
+            draw_card(painter, rect, theme, 11.0);
+            bold(
+                painter,
+                pos2(rect.min.x + 16.0, rect.center().y),
+                Align2::LEFT_CENTER,
+                label,
+                font(14.0),
+                if selected { theme.accent } else { theme.text },
+            );
+            draw_cell_frame(painter, rect, theme, selected, hovered);
+            if response.clicked() {
+                self.page = *page;
+                self.menu_open = false;
+            }
+        }
+
+        // Un clic en dehors du panneau (et en dehors de la barre de titre) le ferme.
+        if ctx.input(|i| i.pointer.any_pressed()) {
+            if let Some(p) = pointer {
+                if !panel.contains(p) && !title.contains(p) {
+                    self.menu_open = false;
+                }
+            }
+        }
+    }
+
+    /// Page « Ventilateurs » : vide pour l'instant, le contrôle viendra plus tard.
+    fn draw_fans_page(&self, ui: &Ui, body: Rect) {
+        let theme = self.theme;
+        let painter = ui.painter();
+        draw_card(painter, body, theme, 22.0);
+        bold(
+            painter,
+            pos2(body.center().x, body.center().y - 16.0),
+            Align2::CENTER_CENTER,
+            "VENTILATEURS",
+            font(22.0),
+            theme.accent,
+        );
+        painter.text(
+            pos2(body.center().x, body.center().y + 18.0),
+            Align2::CENTER_CENTER,
+            "Cette page est vide pour l'instant.",
+            font(14.0),
+            theme.dim,
         );
     }
 
@@ -1303,18 +1431,22 @@ impl eframe::App for GamePulse {
             .iter()
             .map(|(pill, _)| pill_width(&painter, pill))
             .collect();
-        let logo_width = spaced_width(&painter, LOGO_TEXT, 24.0, 3.0) + 60.0;
+        let logo_width = spaced_width(&painter, LOGO_TEXT, 24.0, 3.0) + 60.0 + MENU_SPACE;
         let available = (full.width() - 2.0 * layouts::MARGIN_X).max(100.0);
         let plan = layouts::plan_title(&widths, logo_width, 84.0, available, BUTTON_GAP);
         let zones = layouts::regions(full, plan.row_count());
         let arrangement = layouts::arrange(self.layout.key, zones.body);
 
         let mut actions: Vec<Action> = Vec::new();
-        self.draw_body(ui, &arrangement, &view, now);
+        match self.page {
+            Page::Dashboard => self.draw_body(ui, &arrangement, &view, now),
+            Page::Fans => self.draw_fans_page(ui, zones.body),
+        }
         self.draw_title_bar(ui, &ctx, zones.title, &plan, &widths, &mut actions);
         self.draw_bottom_bar(ui, zones.bar, &view, &mut actions);
         self.resize_handles(ui, &ctx, full);
         let choice = self.draw_popup(ui, &ctx, full, zones.title);
+        self.draw_menu(ui, &ctx, full, zones.title);
 
         for action in actions {
             match action {
@@ -1325,6 +1457,12 @@ impl eframe::App for GamePulse {
                 Action::Minimize => ctx.send_viewport_cmd(ViewportCommand::Minimized(true)),
                 Action::Close => ctx.send_viewport_cmd(ViewportCommand::Close),
                 Action::Sessions => self.open_folder(),
+                Action::Menu => {
+                    self.menu_open = !self.menu_open;
+                    if self.menu_open {
+                        self.popup = None;
+                    }
+                }
             }
         }
         if let Some(choice) = choice {
@@ -1337,7 +1475,7 @@ impl eframe::App for GamePulse {
 
         // Prochaine image : vitesse choisie tant que quelque chose bouge, plus calme sinon.
         let fps = display::fps_mode(&self.settings.fps).fps;
-        let active = self.moving || self.popup.is_some();
+        let active = self.moving || self.popup.is_some() || self.menu_open;
         let minimized = ctx.input(|i| i.viewport().minimized).unwrap_or(false);
         let wanted = if minimized && !self.overlay_open {
             2
@@ -1531,6 +1669,16 @@ mod tests {
             "le coin est coupé"
         );
         assert!(!in_rounded_square(1.0, 32.0, 3.0, 61.0, 14.0));
+    }
+
+    #[test]
+    fn pages_du_menu() {
+        // La page de base est la première, puis les ventilateurs, chacune avec un nom différent.
+        assert_eq!(PAGES.len(), 2);
+        assert_eq!(PAGES[0].0, Page::Dashboard);
+        assert_eq!(PAGES[1].0, Page::Fans);
+        assert_ne!(PAGES[0].1, PAGES[1].1);
+        assert!(PAGES.iter().all(|(_, name)| !name.is_empty()));
     }
 
     #[test]
