@@ -10,7 +10,7 @@ use chrono::{Local, TimeZone};
 
 use crate::sensors::Sample;
 
-/// Les cinq courbes gardées en mémoire.
+/// Les courbes gardées en mémoire.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Series {
     Cpu,
@@ -18,21 +18,27 @@ pub enum Series {
     Ram,
     Vram,
     Temp,
+    NetDown,
+    NetUp,
 }
 
-/// Garde les dernières mesures (par défaut 240 = 2 minutes à 2 mesures par seconde).
+/// Garde les dernières mesures (par défaut 2 minutes) avec leur heure,
+/// pour que les courbes puissent glisser en continu.
 #[derive(Clone, Debug)]
 pub struct History {
     size: usize,
+    times: VecDeque<f64>,
     cpu: VecDeque<f32>,
     gpu: VecDeque<f32>,
     ram: VecDeque<f32>,
     vram: VecDeque<f32>,
     temp: VecDeque<f32>,
+    net_down: VecDeque<f32>,
+    net_up: VecDeque<f32>,
 }
 
-fn push_limited(queue: &mut VecDeque<f32>, value: f32, size: usize) {
-    if queue.len() >= size {
+fn push_limited<T>(queue: &mut VecDeque<T>, value: T, size: usize) {
+    while queue.len() >= size {
         queue.pop_front();
     }
     queue.push_back(value);
@@ -43,11 +49,14 @@ impl History {
         let size = size.max(2);
         Self {
             size,
+            times: VecDeque::with_capacity(size),
             cpu: VecDeque::with_capacity(size),
             gpu: VecDeque::with_capacity(size),
             ram: VecDeque::with_capacity(size),
             vram: VecDeque::with_capacity(size),
             temp: VecDeque::with_capacity(size),
+            net_down: VecDeque::with_capacity(size),
+            net_up: VecDeque::with_capacity(size),
         }
     }
 
@@ -65,23 +74,32 @@ impl History {
 
     pub fn push(&mut self, sample: &Sample) {
         let gpu = sample.gpu.as_ref();
-        push_limited(&mut self.cpu, sample.cpu_pct, self.size);
-        push_limited(&mut self.ram, sample.ram_pct, self.size);
+        let size = self.size;
+        push_limited(&mut self.times, sample.timestamp, size);
+        push_limited(&mut self.cpu, sample.cpu_pct, size);
+        push_limited(&mut self.ram, sample.ram_pct, size);
         push_limited(
             &mut self.gpu,
             gpu.and_then(|g| g.load_pct).unwrap_or(0.0),
-            self.size,
+            size,
         );
         push_limited(
             &mut self.vram,
             gpu.and_then(|g| g.vram_pct()).unwrap_or(0.0),
-            self.size,
+            size,
         );
         push_limited(
             &mut self.temp,
             gpu.and_then(|g| g.temp_c).unwrap_or(0.0),
-            self.size,
+            size,
         );
+        push_limited(&mut self.net_down, sample.net_down_bps as f32, size);
+        push_limited(&mut self.net_up, sample.net_up_bps as f32, size);
+    }
+
+    /// Heure de chaque mesure (secondes depuis 1970), dans le même ordre que les courbes.
+    pub fn times(&self) -> &VecDeque<f64> {
+        &self.times
     }
 
     pub fn series(&self, which: Series) -> &VecDeque<f32> {
@@ -91,7 +109,20 @@ impl History {
             Series::Ram => &self.ram,
             Series::Vram => &self.vram,
             Series::Temp => &self.temp,
+            Series::NetDown => &self.net_down,
+            Series::NetUp => &self.net_up,
         }
+    }
+
+    /// Plus grande valeur d'une courbe sur les `seconds` dernières secondes avant `now`.
+    pub fn peak(&self, which: Series, now: f64, seconds: f64) -> f32 {
+        let values = self.series(which);
+        self.times
+            .iter()
+            .zip(values.iter())
+            .filter(|(t, _)| now - **t <= seconds)
+            .map(|(_, v)| *v)
+            .fold(0.0_f32, f32::max)
     }
 }
 
@@ -354,6 +385,7 @@ mod tests {
             timestamp: 1_700_000_000.0,
             cpu_pct: cpu,
             ram_pct: 55.0,
+            net_down_bps: 2048.0,
             gpu: Some(GpuInfo {
                 name: "GPU".into(),
                 temp_c: Some(61.0),
@@ -391,6 +423,8 @@ mod tests {
         assert_eq!(cpu, vec![2.0, 3.0, 4.0]);
         assert_eq!(history.len(), 3);
         assert_eq!(history.size(), 3);
+        assert_eq!(history.times().len(), 3);
+        assert_eq!(history.series(Series::NetDown).len(), 3);
     }
 
     #[test]
@@ -405,6 +439,29 @@ mod tests {
     }
 
     #[test]
+    fn reseau_dans_l_historique() {
+        let mut history = History::new(10);
+        history.push(&sample(10.0));
+        assert_eq!(history.series(Series::NetDown).back(), Some(&2048.0));
+        assert_eq!(history.series(Series::NetUp).back(), Some(&0.0));
+    }
+
+    #[test]
+    fn pic_recent() {
+        let mut history = History::new(10);
+        for (i, down) in [100.0_f64, 9000.0, 300.0].iter().enumerate() {
+            let mut s = sample(10.0);
+            s.timestamp = 1000.0 + i as f64;
+            s.net_down_bps = *down;
+            history.push(&s);
+        }
+        assert_eq!(history.peak(Series::NetDown, 1002.0, 10.0), 9000.0);
+        // Sur la dernière seconde seulement, le pic de 9000 est exclu.
+        assert_eq!(history.peak(Series::NetDown, 1002.0, 0.5), 300.0);
+        assert_eq!(History::new(5).peak(Series::Cpu, 0.0, 10.0), 0.0);
+    }
+
+    #[test]
     fn ligne_csv() {
         let line = csv_line(&sample(42.0));
         let fields: Vec<&str> = line.split(',').collect();
@@ -412,6 +469,7 @@ mod tests {
         assert_eq!(fields[1], "42.0");
         assert_eq!(fields[3], "73.0");
         assert_eq!(fields[5], "3000");
+        assert_eq!(fields[11], "2.0");
         let mut s = sample(42.0);
         s.gpu = None;
         let line = csv_line(&s);

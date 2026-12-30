@@ -5,13 +5,17 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{layouts, theme};
+use crate::{display, layouts, theme};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     pub theme: String,
     pub layout: String,
+    /// Taille de la fenêtre : small, normal, large, xlarge, huge.
+    pub size: String,
+    /// Fluidité de l'affichage : eco, smooth, max.
+    pub fps: String,
     pub always_on_top: bool,
     pub overlay: bool,
     pub overlay_pos: Option<[i32; 2]>,
@@ -23,6 +27,8 @@ impl Default for Settings {
         Self {
             theme: theme::DEFAULT_THEME.to_string(),
             layout: layouts::DEFAULT_LAYOUT.to_string(),
+            size: display::DEFAULT_SIZE.to_string(),
+            fps: display::DEFAULT_FPS.to_string(),
             always_on_top: false,
             overlay: false,
             overlay_pos: None,
@@ -49,6 +55,12 @@ pub fn load(path: &Path) -> Settings {
     }
     if !layouts::exists(&settings.layout) {
         settings.layout = layouts::DEFAULT_LAYOUT.to_string();
+    }
+    if !display::size_exists(&settings.size) {
+        settings.size = display::DEFAULT_SIZE.to_string();
+    }
+    if !display::fps_exists(&settings.fps) {
+        settings.fps = display::DEFAULT_FPS.to_string();
     }
     settings
 }
@@ -87,6 +99,10 @@ mod tests {
         dir.join("sous").join("settings.json")
     }
 
+    fn cleanup(path: &Path) {
+        let _ = fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
+    }
+
     #[test]
     fn fichier_absent() {
         assert_eq!(load(&temp_file("absent")), Settings::default());
@@ -98,6 +114,8 @@ mod tests {
         let settings = Settings {
             theme: "rage".into(),
             layout: "cockpit".into(),
+            size: "large".into(),
+            fps: "max".into(),
             always_on_top: true,
             overlay: true,
             overlay_pos: Some([10, 20]),
@@ -105,7 +123,7 @@ mod tests {
         };
         assert!(save(&settings, &path));
         assert_eq!(load(&path), settings);
-        let _ = fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
+        cleanup(&path);
     }
 
     #[test]
@@ -114,7 +132,7 @@ mod tests {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(&path, "{pas du json").unwrap();
         assert_eq!(load(&path), Settings::default());
-        let _ = fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
+        cleanup(&path);
     }
 
     #[test]
@@ -122,15 +140,17 @@ mod tests {
         let path = temp_file("inconnu");
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(
-            &path,
-            r#"{"theme":"inconnu","layout":"bizarre","always_on_top":true}"#,
-        )
+     &path,
+     r#"{"theme":"inconnu","layout":"bizarre","size":"enorme","fps":"turbo","always_on_top":true}"#,
+ )
         .unwrap();
         let loaded = load(&path);
         assert_eq!(loaded.theme, theme::DEFAULT_THEME);
         assert_eq!(loaded.layout, layouts::DEFAULT_LAYOUT);
+        assert_eq!(loaded.size, display::DEFAULT_SIZE);
+        assert_eq!(loaded.fps, display::DEFAULT_FPS);
         assert!(loaded.always_on_top);
-        let _ = fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
+        cleanup(&path);
     }
 
     #[test]
@@ -141,15 +161,35 @@ mod tests {
         let loaded = load(&path);
         assert_eq!(loaded.theme, "gold");
         assert_eq!(loaded.layout, layouts::DEFAULT_LAYOUT);
+        assert_eq!(loaded.size, display::DEFAULT_SIZE);
         assert!(!loaded.overlay);
-        let _ = fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
+        cleanup(&path);
+    }
+
+    #[test]
+    fn ancien_fichier_de_la_v1_0() {
+        // La v1.0.0 ne connaissait ni la taille ni la fluidité : elles prennent leur valeur par défaut.
+        let path = temp_file("ancien");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(
+     &path,
+     r#"{"theme":"ocean","layout":"compact","always_on_top":false,"overlay":true,"overlay_pos":[1,2],"window_pos":[3,4]}"#,
+        )
+ .unwrap();
+        let loaded = load(&path);
+        assert_eq!(loaded.theme, "ocean");
+        assert_eq!(loaded.layout, "compact");
+        assert_eq!(loaded.size, "normal");
+        assert_eq!(loaded.fps, "smooth");
+        assert_eq!(loaded.overlay_pos, Some([1, 2]));
+        cleanup(&path);
     }
 
     #[test]
     fn chemin_par_defaut() {
+        let path = settings_path();
         assert!(
-            settings_path().ends_with("GamePulse/settings.json")
-                || settings_path().ends_with("GamePulse\\settings.json")
+            path.ends_with("GamePulse/settings.json") || path.ends_with("GamePulse\\settings.json")
         );
     }
 }

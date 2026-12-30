@@ -1,6 +1,7 @@
 //! Game Pulse : moniteur de performances pour joueurs (Windows).
 
 pub mod app;
+pub mod display;
 pub mod history;
 pub mod layouts;
 pub mod sampler;

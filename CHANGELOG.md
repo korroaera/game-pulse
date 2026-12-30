@@ -1,21 +1,41 @@
 # Historique des versions
 
+## v1.1.0
+
+**Nouveautés**
+- **Graphique réseau** façon Gestionnaire des tâches : débit reçu et envoyé de la carte principale (détectée automatiquement, nom affiché), en bits par seconde, avec une échelle qui s'adapte au trafic.
+- **Panneaux de choix** : THÈME, VUE et TAILLE ouvrent un panneau avec des aperçus au lieu de passer au suivant à chaque clic. Les vues sont montrées en vignettes.
+- **12 thèmes** (6 nouveaux) : Matrix, Ice, Lava, Aurora, Mono et Snow (un thème clair).
+- **9 vues** (6 nouvelles) : Bandeau, Colonne, Courbes, Jauges XL, Réseau et Tableau. Chaque vue s'adapte à toutes les tailles de fenêtre.
+- **Taille de la fenêtre** : 5 tailles (de 85 % à 165 %) qui agrandissent toute l'interface avec la fenêtre, limitées automatiquement par la taille de l'écran. Touches **+** et **-**.
+- **Fluidité réglable** : Éco (20 images par seconde), Fluide (30, par défaut) et Max (60).
+- **Raccourcis clavier** : T, V, S, +, -, P, O, R et Échap.
+- **Barre de titre adaptative** : les boutons passent à la ligne quand la fenêtre est étroite.
+- **Icône** et informations de version intégrées dans `GamePulse.exe`.
+- L'overlay affiche aussi le débit réseau.
+
+**Fluidité et performances**
+- Mesures 4 fois par seconde (2 avant).
+- Les jauges glissent à chaque image au lieu de sauter à chaque mesure.
+- Les courbes glissent en continu (elles sont placées selon l'heure de chaque mesure) et sont allégées avant dessin.
+- Les noms de processus trop longs sont coupés avec « … ».
+- Les indicateurs réduisent leur texte pour tenir dans les cartes étroites.
+- Quand rien ne bouge, l'affichage se redessine moins souvent.
+
+**Corrections**
+- La position de la fenêtre et de l'overlay est maintenant bien retenue quelle que soit la taille choisie.
+- L'overlay ne « saute » plus quand on le déplace.
+
+**Réglages** : deux nouveaux (`size`, `fps`). Le fichier d'une v1.0.0 est lu sans problème.
+
+**Tests** : plus de 80 tests automatiques, dont le placement de chaque vue à plusieurs tailles de fenêtre.
+
 ## v1.0.0
 
 Première version, écrite en Rust.
 
-- Cinq jauges circulaires animées : processeur, carte graphique, mémoire, mémoire vidéo, température de la carte graphique.
-- Courbes en direct des deux dernières minutes (CPU, GPU, RAM).
-- Classement des programmes qui consomment le plus de processeur.
-- Indicateurs : puissance, fréquence et ventilateur de la carte graphique, fréquence du processeur, disque, réseau.
-- Diagnostic en français de ce qui limite les performances.
-- Enregistrement des sessions en CSV (une ligne par seconde) avec un résumé à la fin.
-- Overlay transparent qui reste au-dessus du jeu.
-- Bouton ÉPINGLER pour garder la fenêtre au premier plan.
-- Six thèmes de couleurs : Cyber, Toxic, Rage, Ocean, Sunset, Gold.
-- Trois façades : Classique, Compact, Cockpit.
-- Fenêtre sans bordure Windows, avec coins arrondis, déplaçable et redimensionnable.
-- Réglages sauvegardés.
-- Mesures 2 fois par seconde. La carte graphique (NVML) et les processus sont lus dans des tâches séparées.
-- Consommation au repos inférieure à 1 % du processeur. Exécutable d'environ 5 Mo.
-- 51 tests automatiques.
+- Cinq jauges circulaires animées, courbes des deux dernières minutes, classement des processus, 7 indicateurs et diagnostic en français.
+- Enregistrement des sessions en CSV avec un résumé.
+- Overlay transparent, bouton ÉPINGLER, 6 thèmes, 3 vues.
+- Fenêtre sans bordure Windows, déplaçable et redimensionnable. Réglages sauvegardés.
+- Exécutable d'environ 5 Mo.

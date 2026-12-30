@@ -37,121 +37,162 @@ const fn rgb(hex: u32) -> Color32 {
     )
 }
 
-pub static THEMES: [Theme; 6] = [
+#[allow(clippy::too_many_arguments)]
+const fn theme(
+    key: &'static str,
+    label: &'static str,
+    surfaces: [u32; 5],
+    text: u32,
+    dim: u32,
+    accents: [u32; 2],
+    gauge: [u32; 3],
+    series: [u32; 3],
+) -> Theme {
     Theme {
-        key: "cyber",
-        label: "Cyber",
-        bg: rgb(0x080a12),
-        bg2: rgb(0x0e1126),
-        card: rgb(0x11142a),
-        border: rgb(0x262d5a),
-        track: rgb(0x1b2040),
-        text: rgb(0xe8ecff),
-        dim: rgb(0x8d96c4),
-        accent: rgb(0x00e5ff),
-        accent2: rgb(0xff2bd6),
-        low: rgb(0x00e5ff),
-        mid: rgb(0xb46bff),
-        high: rgb(0xff2d55),
-        cpu: rgb(0x00e5ff),
-        gpu: rgb(0xff2bd6),
-        ram: rgb(0xb6ff3b),
-    },
-    Theme {
-        key: "toxic",
-        label: "Toxic",
-        bg: rgb(0x070d09),
-        bg2: rgb(0x0b170e),
-        card: rgb(0x0e1a12),
-        border: rgb(0x245230),
-        track: rgb(0x17281c),
-        text: rgb(0xe6ffe9),
-        dim: rgb(0x84b590),
-        accent: rgb(0x39ff14),
-        accent2: rgb(0xd4ff00),
-        low: rgb(0x39ff14),
-        mid: rgb(0xffe600),
-        high: rgb(0xff3b30),
-        cpu: rgb(0x39ff14),
-        gpu: rgb(0xffe600),
-        ram: rgb(0x00e0b0),
-    },
-    Theme {
-        key: "rage",
-        label: "Rage",
-        bg: rgb(0x0e0709),
-        bg2: rgb(0x1a0b10),
-        card: rgb(0x1b0e12),
-        border: rgb(0x5a2630),
-        track: rgb(0x2a1418),
-        text: rgb(0xfff0ec),
-        dim: rgb(0xc99a92),
-        accent: rgb(0xff3b3b),
-        accent2: rgb(0xff9f1a),
-        low: rgb(0xffb020),
-        mid: rgb(0xff4d2d),
-        high: rgb(0xff0a54),
-        cpu: rgb(0xff9f1a),
-        gpu: rgb(0xff3b3b),
-        ram: rgb(0xffd60a),
-    },
-    Theme {
-        key: "ocean",
-        label: "Ocean",
-        bg: rgb(0x060d14),
-        bg2: rgb(0x0a1a28),
-        card: rgb(0x0c1b2a),
-        border: rgb(0x1f4a6e),
-        track: rgb(0x14283a),
-        text: rgb(0xe6f4ff),
-        dim: rgb(0x8fb4d1),
-        accent: rgb(0x00b4ff),
-        accent2: rgb(0x00ffd5),
-        low: rgb(0x00b4ff),
-        mid: rgb(0x7b61ff),
-        high: rgb(0xff4d8d),
-        cpu: rgb(0x00b4ff),
-        gpu: rgb(0x00ffd5),
-        ram: rgb(0x7b61ff),
-    },
-    Theme {
-        key: "sunset",
-        label: "Sunset",
-        bg: rgb(0x120a14),
-        bg2: rgb(0x1f0d1c),
-        card: rgb(0x1c0f1e),
-        border: rgb(0x5a2a55),
-        track: rgb(0x2b1830),
-        text: rgb(0xfff1f6),
-        dim: rgb(0xd1a3bd),
-        accent: rgb(0xff4d8d),
-        accent2: rgb(0xffb347),
-        low: rgb(0xffb347),
-        mid: rgb(0xff4d8d),
-        high: rgb(0xff1744),
-        cpu: rgb(0xffb347),
-        gpu: rgb(0xff4d8d),
-        ram: rgb(0xc77dff),
-    },
-    Theme {
-        key: "gold",
-        label: "Gold",
-        bg: rgb(0x0d0b06),
-        bg2: rgb(0x181308),
-        card: rgb(0x17130a),
-        border: rgb(0x5c4a1a),
-        track: rgb(0x261f0f),
-        text: rgb(0xfff8e6),
-        dim: rgb(0xc9b88a),
-        accent: rgb(0xffc400),
-        accent2: rgb(0xff8f00),
-        low: rgb(0xffc400),
-        mid: rgb(0xff8f00),
-        high: rgb(0xff3d00),
-        cpu: rgb(0xffc400),
-        gpu: rgb(0xff8f00),
-        ram: rgb(0xfff176),
-    },
+        key,
+        label,
+        bg: rgb(surfaces[0]),
+        bg2: rgb(surfaces[1]),
+        card: rgb(surfaces[2]),
+        border: rgb(surfaces[3]),
+        track: rgb(surfaces[4]),
+        text: rgb(text),
+        dim: rgb(dim),
+        accent: rgb(accents[0]),
+        accent2: rgb(accents[1]),
+        low: rgb(gauge[0]),
+        mid: rgb(gauge[1]),
+        high: rgb(gauge[2]),
+        cpu: rgb(series[0]),
+        gpu: rgb(series[1]),
+        ram: rgb(series[2]),
+    }
+}
+
+/// Les 12 thèmes. Pour chacun : fond haut, fond bas, carte, contour, fond de jauge,
+/// puis texte, texte secondaire, 2 couleurs d'accent, 3 couleurs de jauge (calme, moyen,
+/// à fond) et 3 couleurs de courbes (CPU, GPU, RAM).
+pub static THEMES: [Theme; 12] = [
+    theme(
+        "cyber",
+        "Cyber",
+        [0x080a12, 0x0e1126, 0x11142a, 0x262d5a, 0x1b2040],
+        0xe8ecff,
+        0x8d96c4,
+        [0x00e5ff, 0xff2bd6],
+        [0x00e5ff, 0xb46bff, 0xff2d55],
+        [0x00e5ff, 0xff2bd6, 0xb6ff3b],
+    ),
+    theme(
+        "toxic",
+        "Toxic",
+        [0x070d09, 0x0b170e, 0x0e1a12, 0x245230, 0x17281c],
+        0xe6ffe9,
+        0x84b590,
+        [0x39ff14, 0xd4ff00],
+        [0x39ff14, 0xffe600, 0xff3b30],
+        [0x39ff14, 0xffe600, 0x00e0b0],
+    ),
+    theme(
+        "rage",
+        "Rage",
+        [0x0e0709, 0x1a0b10, 0x1b0e12, 0x5a2630, 0x2a1418],
+        0xfff0ec,
+        0xc99a92,
+        [0xff3b3b, 0xff9f1a],
+        [0xffb020, 0xff4d2d, 0xff0a54],
+        [0xff9f1a, 0xff3b3b, 0xffd60a],
+    ),
+    theme(
+        "ocean",
+        "Ocean",
+        [0x060d14, 0x0a1a28, 0x0c1b2a, 0x1f4a6e, 0x14283a],
+        0xe6f4ff,
+        0x8fb4d1,
+        [0x00b4ff, 0x00ffd5],
+        [0x00b4ff, 0x7b61ff, 0xff4d8d],
+        [0x00b4ff, 0x00ffd5, 0x7b61ff],
+    ),
+    theme(
+        "sunset",
+        "Sunset",
+        [0x120a14, 0x1f0d1c, 0x1c0f1e, 0x5a2a55, 0x2b1830],
+        0xfff1f6,
+        0xd1a3bd,
+        [0xff4d8d, 0xffb347],
+        [0xffb347, 0xff4d8d, 0xff1744],
+        [0xffb347, 0xff4d8d, 0xc77dff],
+    ),
+    theme(
+        "gold",
+        "Gold",
+        [0x0d0b06, 0x181308, 0x17130a, 0x5c4a1a, 0x261f0f],
+        0xfff8e6,
+        0xc9b88a,
+        [0xffc400, 0xff8f00],
+        [0xffc400, 0xff8f00, 0xff3d00],
+        [0xffc400, 0xff8f00, 0xfff176],
+    ),
+    theme(
+        "matrix",
+        "Matrix",
+        [0x000a03, 0x021208, 0x03140a, 0x0a4a1f, 0x0b2414],
+        0xd6ffe0,
+        0x6fcf8a,
+        [0x00ff41, 0xaaff00],
+        [0x00ff41, 0xb6ff00, 0xff3b3b],
+        [0x00ff41, 0xaaff00, 0x00d0a0],
+    ),
+    theme(
+        "ice",
+        "Ice",
+        [0x0a1018, 0x101c2a, 0x101a28, 0x2c4a6a, 0x182638],
+        0xf0f8ff,
+        0x9ab8d6,
+        [0x7fd8ff, 0xcfefff],
+        [0x7fd8ff, 0xb0a8ff, 0xff6b8b],
+        [0x7fd8ff, 0xb0a8ff, 0x8fffd0],
+    ),
+    theme(
+        "lava",
+        "Lava",
+        [0x0c0404, 0x180606, 0x1a0a08, 0x6a2a10, 0x2e1510],
+        0xfff3e8,
+        0xd8a58a,
+        [0xff6a00, 0xffd000],
+        [0xffd000, 0xff6a00, 0xff1a1a],
+        [0xffd000, 0xff6a00, 0xffe08a],
+    ),
+    theme(
+        "aurora",
+        "Aurora",
+        [0x070b14, 0x0d1426, 0x0e1626, 0x2b3f6b, 0x172238],
+        0xeaf2ff,
+        0x93a9d1,
+        [0x4dffb8, 0xb36bff],
+        [0x4dffb8, 0x4d9bff, 0xff5c8a],
+        [0x4dffb8, 0xb36bff, 0x4d9bff],
+    ),
+    theme(
+        "mono",
+        "Mono",
+        [0x0a0a0a, 0x141414, 0x161616, 0x3a3a3a, 0x262626],
+        0xf2f2f2,
+        0xa8a8a8,
+        [0xffffff, 0xc8c8c8],
+        [0xe8e8e8, 0xffb020, 0xff3030],
+        [0xffffff, 0x9aa0a6, 0x7d8590],
+    ),
+    theme(
+        "snow",
+        "Snow",
+        [0xeef1f8, 0xe4e9f4, 0xffffff, 0xc9d1e6, 0xe1e6f2],
+        0x1a1d2e,
+        0x5a607a,
+        [0x0a7cff, 0x7a3cff],
+        [0x0a7cff, 0x8a3cff, 0xe5174f],
+        [0x0a7cff, 0x7a3cff, 0x00a86b],
+    ),
 ];
 
 pub const DEFAULT_THEME: &str = "cyber";
@@ -222,17 +263,34 @@ mod tests {
     use super::*;
 
     #[test]
-    fn six_themes_et_rotation() {
+    fn douze_themes_et_rotation() {
         let keys: Vec<&str> = THEMES.iter().map(|t| t.key).collect();
-        assert_eq!(keys, ["cyber", "toxic", "rage", "ocean", "sunset", "gold"]);
+        assert_eq!(
+            keys,
+            [
+                "cyber", "toxic", "rage", "ocean", "sunset", "gold", "matrix", "ice", "lava",
+                "aurora", "mono", "snow"
+            ]
+        );
         assert_eq!(next_theme("cyber"), "toxic");
-        assert_eq!(next_theme("rage"), "ocean");
-        assert_eq!(next_theme("gold"), "cyber");
+        assert_eq!(next_theme("gold"), "matrix");
+        assert_eq!(next_theme("snow"), "cyber");
         assert_eq!(next_theme("inconnu"), DEFAULT_THEME);
         assert!(exists("sunset"));
         assert!(!exists("bizarre"));
         assert_eq!(get("inconnu").key, DEFAULT_THEME);
         assert_eq!(get("gold").label, "Gold");
+    }
+
+    #[test]
+    fn noms_et_cles_uniques() {
+        for (i, a) in THEMES.iter().enumerate() {
+            assert!(!a.label.is_empty());
+            for b in &THEMES[i + 1..] {
+                assert_ne!(a.key, b.key);
+                assert_ne!(a.label, b.label);
+            }
+        }
     }
 
     #[test]
@@ -275,6 +333,21 @@ mod tests {
             assert!(contrast(t.text, t.card) >= 4.5, "{} texte/carte", t.key);
             assert!(contrast(t.dim, t.card) >= 4.5, "{} gris/carte", t.key);
             assert!(contrast(t.text, t.bg) >= 4.5, "{} texte/fond", t.key);
+            assert!(contrast(t.dim, t.bg) >= 4.5, "{} gris/fond", t.key);
+        }
+    }
+
+    #[test]
+    fn jauges_visibles_sur_la_carte() {
+        // Les couleurs de jauge doivent se distinguer du fond de la carte.
+        for t in &THEMES {
+            for color in [t.low, t.mid, t.high, t.accent] {
+                assert!(
+                    contrast(color, t.card) >= 1.8,
+                    "{} : jauge peu visible",
+                    t.key
+                );
+            }
         }
     }
 }

@@ -1,74 +1,216 @@
 # Game Pulse
 
-Moniteur de performances pour joueurs sur Windows, au look « gamer » : jauges néon animées, courbes lumineuses, six thèmes de couleurs, trois façades et un petit affichage qui reste au-dessus du jeu.
+Moniteur de performances pour joueurs sur **Windows**, au look « gamer » : jauges néon animées, courbes lumineuses, graphique réseau, **12 thèmes**, **9 vues**, **5 tailles de fenêtre**, un petit affichage qui reste au-dessus du jeu et un enregistrement des sessions.
 
 Il répond à la question : **« qu'est-ce qui fait ramer mon jeu ? »**
 
-Écrit en **Rust** : un seul fichier `GamePulse.exe` d'environ 5 Mo, sans installation, qui consomme moins de 1 % du processeur au repos.
+Écrit en **Rust** : un seul fichier `GamePulse.exe` d'environ 5 Mo, sans installation et sans compte.
 
-## Ce qu'il fait
+## Sommaire
 
-- **Jauges** : processeur, carte graphique, mémoire, mémoire vidéo, température de la carte graphique. La couleur change avec la charge.
-- **Courbes** des deux dernières minutes (CPU, GPU, RAM).
-- **Top processus** : les programmes les plus gourmands en processeur (les processus du même nom sont regroupés).
-- **Indicateurs** : puissance, fréquence et ventilateur de la carte graphique, fréquence du processeur, disque, réseau.
-- **Diagnostic** en français : carte graphique à fond, processeur qui freine la carte graphique, mémoire pleine, mémoire vidéo pleine, carte trop chaude.
-- **REC** : enregistre la session dans un fichier CSV (une ligne par seconde) et en donne un résumé.
-- **OVERLAY** : petite fenêtre transparente toujours au premier plan. On la déplace à la souris, double-clic pour la fermer.
-- **ÉPINGLER** : garde la fenêtre principale au premier plan.
-- **THÈME** : Cyber, Toxic, Rage, Ocean, Sunset, Gold.
-- **VUE** : Classique, Compact (jauges et courbes), Cockpit (jauges à droite, courbes et processus à gauche).
-- La fenêtre se déplace en glissant la barre du haut et se redimensionne par les bords.
-- Mesures **2 fois par seconde**. La carte graphique et le classement des processus sont lus dans des tâches séparées pour ne jamais ralentir l'affichage.
+1. [Installation et lancement](#installation-et-lancement)
+2. [Ce que le programme affiche](#ce-que-le-programme-affiche)
+3. [Les boutons de la barre du haut](#les-boutons-de-la-barre-du-haut)
+4. [Raccourcis clavier](#raccourcis-clavier)
+5. [Les 12 thèmes](#les-12-thèmes)
+6. [Les 9 vues](#les-9-vues)
+7. [Taille de la fenêtre et fluidité](#taille-de-la-fenêtre-et-fluidité)
+8. [Réseau](#réseau)
+9. [Enregistrer une session (REC)](#enregistrer-une-session-rec)
+10. [Overlay](#overlay)
+11. [Réglages sauvegardés](#réglages-sauvegardés)
+12. [Vie privée](#vie-privée)
+13. [Limites connues](#limites-connues)
+14. [Compiler le programme soi-même](#compiler-le-programme-soi-même)
+15. [Organisation du code](#organisation-du-code)
+16. [Historique et licence](#historique-et-licence)
 
-Tes réglages (thème, vue, épinglage, positions) sont retenus d'une fois sur l'autre.
+## Installation et lancement
 
-## Utilisation
+### Avec le programme (recommandé)
 
-### Avec le programme
+1. Va sur la page [Releases](https://github.com/korroaera/game-pulse/releases).
+2. Télécharge **`GamePulse.exe`** dans la dernière version.
+3. Double-clique dessus. Rien à installer.
 
-Télécharge `GamePulse.exe` dans la page [Releases](https://github.com/korroaera/game-pulse/releases) et double-clique dessus. Windows peut afficher un avertissement, car le programme n'est pas signé : c'est normal pour un petit projet libre. Tu peux vérifier le fichier avec le SHA-256 indiqué dans la release.
-
-### Depuis le code
-
-Il faut [Rust](https://rustup.rs) et les outils de compilation C++ de Visual Studio (Build Tools).
+Windows peut afficher un avertissement (« Windows a protégé votre ordinateur ») car le programme n'est pas signé numériquement. C'est normal pour un petit projet libre : clique sur « Informations complémentaires » puis « Exécuter quand même ». Pour vérifier que le fichier n'a pas été modifié, compare son empreinte avec le SHA-256 indiqué dans la release :
 
 ```
-cargo run --release
-cargo test
-cargo build --release
+certutil -hashfile GamePulse.exe SHA256
 ```
 
-Le programme se trouve ensuite dans `target\release\game-pulse.exe`.
+### Ce qu'il faut sur le PC
 
-Pour vérifier rapidement que tout démarre : `game-pulse.exe --selftest rapport.txt` ouvre la fenêtre 4 secondes, puis écrit « OK » dans le fichier si les mesures arrivent.
+- Windows 10 ou 11.
+- Pour mesurer la **carte graphique** : une carte **NVIDIA** avec ses pilotes installés. Sans carte NVIDIA, le reste fonctionne (processeur, mémoire, réseau, disque, processus).
+- Une carte graphique compatible OpenGL (toutes les cartes récentes).
 
-## Enregistrements
+## Ce que le programme affiche
 
-Les sessions sont écrites dans `Documents\GamePulse\session_AAAAMMJJ_HHMMSS.csv`. Colonnes : heure, charge du processeur et de la mémoire, charge, température, mémoire vidéo, puissance, fréquence et ventilateur de la carte graphique, débit du disque et du réseau. Le séparateur est la virgule et les décimales sont des points.
+| Élément | Contenu |
+|---|---|
+| **5 jauges** | Processeur, carte graphique, mémoire, mémoire vidéo, température de la carte graphique. Chaque jauge glisse en douceur vers sa valeur et change de couleur avec la charge. |
+| **Courbes des 2 dernières minutes** | CPU, GPU et RAM. Les courbes glissent en continu vers la gauche. |
+| **Graphique réseau** | Débit reçu et envoyé de la carte réseau principale, comme le Gestionnaire des tâches (voir [Réseau](#réseau)). |
+| **Top processus** | Les programmes qui consomment le plus de processeur, avec leur mémoire. Les processus du même nom sont regroupés (par exemple « chrome (12) »). |
+| **7 indicateurs** | Puissance, fréquence et ventilateur de la carte graphique, fréquence du processeur, débit du disque, débit réseau reçu et envoyé. |
+| **Diagnostic** | Une phrase en français qui explique ce qui limite les performances : carte graphique à fond, processeur qui freine la carte graphique, mémoire pleine, mémoire vidéo pleine, carte trop chaude. |
+
+Les mesures sont prises **4 fois par seconde**. La carte graphique et le classement des processus sont lus dans des tâches séparées, pour ne jamais ralentir l'affichage.
+
+## Les boutons de la barre du haut
+
+| Bouton | Ce qu'il fait |
+|---|---|
+| **THÈME** | Ouvre un panneau avec l'aperçu des 12 thèmes. Clique sur celui que tu veux. |
+| **VUE** | Ouvre un panneau avec une vignette de chacune des 9 vues. |
+| **TAILLE** | Ouvre un panneau pour choisir la taille de la fenêtre et la fluidité de l'affichage. |
+| **ÉPINGLER** | Garde la fenêtre principale au premier plan, au-dessus des autres. |
+| **OVERLAY** | Affiche ou cache le petit affichage transparent qui reste au-dessus du jeu. |
+| **REC** | Démarre ou arrête l'enregistrement d'une session dans un fichier CSV. |
+| **—** et **✕** | Réduire et fermer. |
+| **SESSIONS** (en bas) | Ouvre le dossier des enregistrements. |
+
+Quand la fenêtre est étroite, les boutons passent automatiquement à la ligne suivante. Pour fermer un panneau : clique en dehors, appuie sur Échap ou clique à nouveau sur son bouton. Si le panneau est plus grand que la fenêtre, fais-le défiler avec la molette.
+
+La fenêtre n'a pas de bordure Windows : fais-la glisser par la barre du haut et redimensionne-la par ses bords et ses coins.
+
+## Raccourcis clavier
+
+| Touche | Action |
+|---|---|
+| **T** | Ouvrir ou fermer le panneau des thèmes |
+| **V** | Ouvrir ou fermer le panneau des vues |
+| **S** | Ouvrir ou fermer le panneau taille et fluidité |
+| **+** ou **=** | Fenêtre plus grande |
+| **-** | Fenêtre plus petite |
+| **P** | Épingler / désépingler |
+| **O** | Afficher / cacher l'overlay |
+| **R** | Démarrer / arrêter l'enregistrement |
+| **Échap** | Fermer le panneau ouvert |
+
+## Les 12 thèmes
+
+Cyber (cyan et magenta, le thème par défaut), Toxic (vert acide), Rage (rouge et orange), Ocean (bleu et turquoise), Sunset (rose et orange), Gold (or), Matrix (vert sur noir), Ice (bleu glacé), Lava (orange magma), Aurora (vert et violet), Mono (gris et blanc) et **Snow**, un thème **clair**.
+
+Le texte de chaque thème est vérifié par un test automatique pour rester lisible (contraste d'au moins 4,5 contre 1, la norme d'accessibilité WCAG).
+
+## Les 9 vues
+
+Les vues rangent les mêmes cartes autrement. Chacune s'adapte à la taille de la fenêtre : les cartes sont calculées à partir de la place disponible, et la fenêtre ne peut pas être réduite en dessous du minimum de la vue.
+
+| Vue | Description |
+|---|---|
+| **Classique** | 5 jauges, puis courbes, réseau et processus, puis les 7 indicateurs. |
+| **Compact** | Jauges, courbes et réseau, sans le reste. Fenêtre plus basse. |
+| **Cockpit** | Jauges en grille à droite ; courbes, réseau et processus à gauche ; indicateurs en bas. |
+| **Bandeau** | Seulement les 5 jauges, dans une fenêtre large et basse. Pratique pour un coin d'écran. |
+| **Colonne** | Fenêtre haute et étroite : jauges sur 2 rangées, courbes, réseau, processus. Les indicateurs apparaissent si la fenêtre est assez haute. |
+| **Courbes** | Jauges en haut, puis deux grands graphiques côte à côte (performances et réseau), puis les indicateurs. |
+| **Jauges XL** | De grandes jauges et les indicateurs. |
+| **Réseau** | Un grand graphique réseau avec les indicateurs à côté, et les jauges dessous. |
+| **Tableau** | Courbes en haut, jauges au milieu, puis processus, réseau et indicateurs en bas. |
+
+## Taille de la fenêtre et fluidité
+
+Le bouton **TAILLE** (ou les touches **+** et **-**) agrandit ou réduit **toute l'interface et la fenêtre ensemble**, donc chaque vue et chaque thème restent bien proportionnés :
+
+| Taille | Zoom |
+|---|---|
+| Petit | 85 % |
+| Normal | 100 % |
+| Grand | 120 % |
+| Très grand | 140 % |
+| Géant | 165 % |
+
+La taille est limitée automatiquement pour que la fenêtre ne dépasse jamais ton écran.
+
+Le même panneau règle la **fluidité** (nombre d'images dessinées par seconde) :
+
+| Mode | Images par seconde | Pour qui |
+|---|---|---|
+| Éco | 20 | Économiser le processeur |
+| Fluide | 30 | Recommandé (par défaut) |
+| Max | 60 | Mouvements les plus doux |
+
+Quand rien ne bouge, le programme se redessine moins souvent pour consommer très peu.
+
+## Réseau
+
+Le graphique réseau reprend le principe de l'onglet Ethernet du Gestionnaire des tâches :
+
+- Il montre le débit **reçu** et **envoyé** de la **carte réseau principale**, détectée automatiquement : la plus utilisée depuis le démarrage, en ignorant les cartes virtuelles (boucle locale, VPN, machines virtuelles, WSL...). Son nom (par exemple « Ethernet ») s'affiche en haut à droite du graphique.
+- Les débits sont en **bits par seconde** (Kbit/s, Mbit/s, Gbit/s), comme dans le Gestionnaire des tâches.
+- L'**échelle verticale s'adapte** au trafic (minimum 100 Kbit/s) : elle monte tout de suite pendant un téléchargement et redescend doucement ensuite.
+
+## Enregistrer une session (REC)
+
+Le bouton **REC** écrit une ligne par seconde dans `Documents\GamePulse\session_AAAAMMJJ_HHMMSS.csv`. À l'arrêt, un résumé s'affiche en bas (durée, charge moyenne du processeur et de la carte graphique, température maximale).
+
+Colonnes du fichier : `heure`, `cpu_pct`, `ram_pct`, `gpu_pct`, `gpu_temp_c`, `vram_mo`, `gpu_watts`, `gpu_mhz`, `ventilo_pct`, `disque_lecture_mo_s`, `disque_ecriture_mo_s`, `reseau_recu_ko_s`, `reseau_envoye_ko_s`. Le séparateur est la virgule et les décimales sont des points, donc le fichier s'ouvre dans Excel, LibreOffice ou n'importe quel outil de données.
+
+## Overlay
+
+Un petit affichage transparent qui reste au-dessus de tout : CPU, GPU (charge et température), RAM, mémoire vidéo et débit réseau reçu. **Glisse-le** pour le déplacer et **double-clique** dessus pour le fermer. Sa position est retenue.
+
+Il s'affiche au-dessus des jeux en **fenêtré** et en **plein écran fenêtré** (« sans bordure »). Il ne peut pas s'afficher au-dessus du plein écran « exclusif » : c'est une limite de Windows.
+
+## Réglages sauvegardés
+
+Le programme retient dans `%APPDATA%\GamePulse\settings.json` : le thème, la vue, la taille, la fluidité, l'épinglage, l'overlay et la position des fenêtres. Un fichier absent ou abîmé est remplacé par les valeurs par défaut ; le fichier d'une ancienne version est lu sans problème.
 
 ## Vie privée
 
-Tout reste sur ton PC. Le programme n'envoie rien sur internet et ne demande aucun compte. Les réglages sont dans `%APPDATA%\GamePulse\settings.json`.
+Tout reste sur ton PC. Le programme **n'envoie rien sur internet**, ne demande **aucun compte** et ne lit que les compteurs de ton ordinateur. Les enregistrements sont dans `Documents\GamePulse` et les réglages dans `%APPDATA%\GamePulse`.
 
 ## Limites connues
 
-- **Carte graphique** : seules les cartes **NVIDIA** sont mesurées (via NVML, installé avec les pilotes). Sans carte NVIDIA, les mesures du processeur et de la mémoire marchent, mais pas celles de la carte graphique.
-- **Température du processeur** : Windows ne la donne pas simplement. Elle n'est pas affichée.
+- **Carte graphique** : seules les cartes **NVIDIA** sont mesurées (via NVML, installé avec les pilotes). AMD et Intel ne sont pas encore pris en charge.
+- **Température du processeur** : Windows ne la donne pas simplement, elle n'est donc pas affichée.
 - **FPS** : non disponibles dans cette version.
-- **Disque** : le débit est estimé en additionnant les lectures et écritures des processus. Il peut différer légèrement de celui du Gestionnaire des tâches.
-- **Overlay** : il s'affiche au-dessus des jeux en fenêtre ou en plein écran fenêtré. Il ne s'affiche pas au-dessus du plein écran « exclusif ».
+- **Disque** : le débit est estimé en additionnant les lectures et écritures des processus. Il peut différer légèrement du Gestionnaire des tâches.
+- **Réseau** : un seul adaptateur est affiché (le principal).
+- **Overlay** : pas au-dessus du plein écran exclusif (voir plus haut).
 - **Mémoire** : le programme utilise environ 100 Mo, car le dessin passe par le pilote graphique (OpenGL).
-- Testé uniquement sur Windows 10.
+- **Consommation** : mesurée à environ 0,8 % du processeur au repos pour la v1.0.0. Elle n'a pas été remesurée pour la v1.1.0, qui dessine plus souvent pour être plus fluide ; le mode **Éco** la réduit.
+- Développé et essayé sur Windows 10 avec une carte GTX 1070 uniquement.
 
-## Idées pour la suite
+## Compiler le programme soi-même
 
-Température du processeur, FPS, cartes AMD et Intel, graphique de la session enregistrée, installateur, thèmes personnalisables.
+Il faut [Rust](https://rustup.rs) et les outils de compilation C++ de Visual Studio (Build Tools, avec le SDK Windows pour l'icône).
 
-## Construit avec
+```
+cargo run --release       # lancer
+cargo build --release     # fabriquer target\release\game-pulse.exe
+cargo test         # lancer les tests automatiques
+```
 
-[egui / eframe](https://github.com/emilk/egui) pour l'interface, [sysinfo](https://github.com/GuillaumeGomez/sysinfo) pour le processeur, la mémoire, le réseau et les processus, [nvml-wrapper](https://github.com/rust-nvml/nvml-wrapper) pour la carte NVIDIA.
+Le programme fabriqué se trouve dans `target\release\game-pulse.exe`. Si le compilateur de ressources Windows est absent, l'exécutable est fabriqué sans son icône.
 
-## Licence
+Pour vérifier rapidement qu'une version démarre : `game-pulse.exe --selftest rapport.txt` ouvre la fenêtre 4 secondes, puis écrit « OK » dans le fichier si les mesures arrivent.
 
-MIT, voir `LICENSE`. Le projet est libre : forke-le et améliore-le.
+L'icône se redessine avec `powershell -ExecutionPolicy Bypass -File assets\make_icon.ps1`.
+
+## Organisation du code
+
+| Fichier | Rôle |
+|---|---|
+| `src/sensors.rs` | Mesures : processeur, mémoire, réseau, processus, carte NVIDIA (NVML), diagnostic. |
+| `src/sampler.rs` | Tâches de mesure en arrière-plan (rapide, carte graphique, processus). |
+| `src/history.rs` | Historique horodaté des courbes et enregistrement CSV. |
+| `src/display.rs` | Tailles de fenêtre, fluidité, lissage des jauges, échelle du réseau. |
+| `src/layouts.rs` | Les 9 vues, le découpage adaptatif, la barre de titre qui passe à la ligne, les panneaux de choix. |
+| `src/theme.rs` | Les 12 thèmes et le calcul des couleurs. |
+| `src/widgets.rs` | Dessin : jauges, courbes, processus, boutons, vignettes et aperçus. |
+| `src/app.rs` | La fenêtre : barre de titre, panneaux, raccourcis, overlay. |
+| `src/settings.rs` | Lecture et écriture des réglages. |
+
+Le projet compte plus de 80 tests automatiques (`cargo test`) : mesures, historique, CSV, réglages, contraste des thèmes, et placement de **chaque vue à plusieurs tailles de fenêtre** (aucune carte ne sort de la zone ni ne chevauche une autre).
+
+## Historique et licence
+
+Voir [CHANGELOG.md](CHANGELOG.md). Une première version écrite en Python est archivée dans la branche [`python-legacy`](https://github.com/korroaera/game-pulse/tree/python-legacy).
+
+Licence **MIT** (voir `LICENSE`) : le projet est libre, tu peux le forker et l'améliorer.
+
+Construit avec [egui / eframe](https://github.com/emilk/egui) (interface), [sysinfo](https://github.com/GuillaumeGomez/sysinfo) (processeur, mémoire, réseau, processus) et [nvml-wrapper](https://github.com/rust-nvml/nvml-wrapper) (carte NVIDIA).

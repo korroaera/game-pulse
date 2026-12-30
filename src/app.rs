@@ -1,4 +1,4 @@
-//! Fenêtre principale : barre de titre, vues (Classique / Compact / Cockpit), overlay.
+//! Fenêtre principale : barre de titre, 9 vues, panneaux de choix, overlay.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -6,27 +6,27 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use eframe::egui::{
-    self, Align2, Color32, CursorIcon, Pos2, Rect, ResizeDirection, Sense, Stroke, StrokeKind, Ui,
-    ViewportBuilder, ViewportCommand, ViewportId, WindowLevel, pos2, vec2,
+    self, Align2, Color32, CursorIcon, Key, Pos2, Rect, ResizeDirection, Sense, Stroke, StrokeKind,
+    Ui, ViewportBuilder, ViewportCommand, ViewportId, WindowLevel, pos2, vec2,
 };
 
+use crate::display::{self, FPS_MODES, SIZES};
 use crate::history::{self, CsvRecorder, History, Series};
-use crate::layouts::{self, Arrangement, GAP, LayoutInfo};
-use crate::sampler::{self, Sampler};
-use crate::sensors::{ProcInfo, Sample, format_rate, short_gpu_name};
+use crate::layouts::{self, Arrangement, LAYOUTS, LayoutInfo, SectionSpec, TitlePlan};
+use crate::sampler::{self, HISTORY_SECONDS, Sampler};
+use crate::sensors::{
+    ProcInfo, Sample, diagnose, format_bitrate, format_rate, now_unix, short_gpu_name,
+};
 use crate::settings::{self, Settings};
-use crate::theme::{self, Theme, load_color, temp_color, with_alpha};
+use crate::theme::{self, THEMES, Theme, load_color, temp_color, with_alpha};
 use crate::widgets::{
-    Gauge, GraphSeries, Pill, WinIcon, bold, draw_card, draw_chip, draw_gauge, draw_graph,
-    draw_process_list, draw_spaced, font, gradient_background, icon_button, pill_button,
-    pill_width,
+    Axis, Gauge, GraphSeries, GraphView, Pill, WinIcon, bold, draw_card, draw_cell_frame,
+    draw_chip, draw_fps_cell, draw_gauge, draw_graph, draw_layout_thumbnail, draw_popup_panel,
+    draw_process_list, draw_size_cell, draw_spaced, draw_theme_swatch, font, gradient_background,
+    icon_button, pill_button, pill_width, text_width,
 };
 use crate::{APP_NAME, VERSION};
 
-const MARGIN_X: f32 = 22.0;
-const MARGIN_Y: f32 = 16.0;
-const TITLE_HEIGHT: f32 = 44.0;
-const BAR_HEIGHT: f32 = 62.0;
 const RECORD_EVERY_SECONDS: f64 = 1.0;
 const GAUGE_TITLES: [&str; 5] = ["CPU", "GPU", "RAM", "VRAM", "TEMP GPU"];
 const GAUGE_UNITS: [&str; 5] = ["%", "%", "%", "%", "°C"];
@@ -39,7 +39,9 @@ const CHIP_TITLES: [&str; 7] = [
     "RÉSEAU ↓",
     "RÉSEAU ↑",
 ];
-const OVERLAY_SIZE: [f32; 2] = [210.0, 128.0];
+const OVERLAY_SIZE: [f32; 2] = [210.0, 150.0];
+const BUTTON_GAP: f32 = 8.0;
+const LOGO_TEXT: &str = "GAME PULSE";
 
 static SELFTEST_OK: AtomicBool = AtomicBool::new(false);
 
@@ -50,20 +52,39 @@ struct View {
     chips: [String; 7],
     diag: String,
     diag_color: Color32,
+    net_name: String,
+    net_down: String,
+    net_up: String,
 }
 
 /// Une ligne de l'overlay : nom, texte, couleur.
 type OverlayRow = (&'static str, String, Color32);
 
-enum Action {
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum PopupKind {
     Theme,
     Layout,
+    Size,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Action {
+    Popup(PopupKind),
     Pin,
     Overlay,
     Rec,
     Minimize,
     Close,
     Sessions,
+}
+
+/// Ce que l'utilisateur a choisi dans un panneau.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Choice {
+    Theme(&'static str),
+    Layout(&'static str),
+    Size(&'static str),
+    Fps(&'static str),
 }
 
 struct SelfTest {
@@ -84,11 +105,24 @@ pub struct GamePulse {
     status: String,
     last_record: f64,
     overlay_open: bool,
+    overlay_start: Option<Pos2>,
     selftest: Option<SelfTest>,
     started: Instant,
     /// Valeurs affichées des 5 jauges (elles glissent vers la vraie valeur).
     shown: [f32; 5],
+    moving: bool,
     last_frame: Instant,
+    /// Haut du graphique réseau, en octets par seconde.
+    net_scale: f32,
+    popup: Option<PopupKind>,
+    popup_scroll: f32,
+    /// Zoom réellement appliqué à l'interface.
+    zoom: f32,
+    /// Taille de l'écran (dans les mêmes unités que la taille de la fenêtre).
+    monitor: Option<(f32, f32)>,
+    fit_done: bool,
+    /// Images à attendre avant d'envoyer la taille de la fenêtre (le zoom doit être actif).
+    resize_wait: u8,
 }
 
 impl GamePulse {
@@ -100,12 +134,18 @@ impl GamePulse {
     ) -> Self {
         setup_fonts(&cc.egui_ctx);
         cc.egui_ctx.set_visuals(egui::Visuals::dark());
+        cc.egui_ctx.options_mut(|o| o.zoom_with_keyboard = false);
+        let layout = layouts::get(&settings.layout);
+        let zoom =
+            display::effective_zoom(display::size_preset(&settings.size).zoom, layout.size, None);
+        cc.egui_ctx.set_zoom_factor(zoom);
         let ctx = cc.egui_ctx.clone();
         let sampler = Sampler::start(move || ctx.request_repaint());
         Self {
             theme: theme::get(&settings.theme),
-            layout: layouts::get(&settings.layout),
+            layout,
             overlay_open: settings.overlay,
+            overlay_start: None,
             history: History::new(sampler::history_len()),
             recorder: CsvRecorder::new(history::default_record_folder()),
             sampler,
@@ -119,7 +159,15 @@ impl GamePulse {
             selftest,
             started: Instant::now(),
             shown: [0.0; 5],
+            moving: false,
             last_frame: Instant::now(),
+            net_scale: display::net_axis_max(0.0) as f32,
+            popup: None,
+            popup_scroll: 0.0,
+            zoom,
+            monitor: None,
+            fit_done: false,
+            resize_wait: 0,
         }
     }
 
@@ -143,20 +191,54 @@ impl GamePulse {
         self.last = Some(sample);
     }
 
-    fn cycle_theme(&mut self) {
-        self.theme = theme::get(theme::next_theme(self.theme.key));
+    // ----- réglages -----
+
+    fn set_theme(&mut self, key: &str) {
+        self.theme = theme::get(key);
         self.settings.theme = self.theme.key.to_string();
         self.save_settings();
     }
 
-    fn cycle_layout(&mut self, ctx: &egui::Context) {
-        self.layout = layouts::get(layouts::next_layout(self.layout.key));
+    fn set_layout(&mut self, key: &str, ctx: &egui::Context) {
+        self.layout = layouts::get(key);
         self.settings.layout = self.layout.key.to_string();
+        self.apply_window_size(ctx);
+        self.save_settings();
+    }
+
+    fn set_size(&mut self, key: &str, ctx: &egui::Context) {
+        self.settings.size = display::size_preset(key).key.to_string();
+        self.apply_window_size(ctx);
+        self.save_settings();
+    }
+
+    fn set_fps(&mut self, key: &str) {
+        self.settings.fps = display::fps_mode(key).key.to_string();
+        self.save_settings();
+    }
+
+    /// Applique le zoom, puis (à l'image suivante) la taille de la fenêtre.
+    fn apply_window_size(&mut self, ctx: &egui::Context) {
+        let preset = display::size_preset(&self.settings.size);
+        self.zoom = display::effective_zoom(preset.zoom, self.layout.size, self.monitor);
+        ctx.set_zoom_factor(self.zoom);
+        self.resize_wait = 2;
+        ctx.request_repaint();
+    }
+
+    fn send_window_size(&self, ctx: &egui::Context) {
         let (min_w, min_h) = self.layout.min_size;
         let (w, h) = self.layout.size;
+        // Les tailles sont en « points egui » : le zoom est déjà pris en compte par la fenêtre.
         ctx.send_viewport_cmd(ViewportCommand::MinInnerSize(vec2(min_w, min_h)));
         ctx.send_viewport_cmd(ViewportCommand::InnerSize(vec2(w, h)));
-        self.save_settings();
+    }
+
+    fn step_size(&mut self, step: i32, ctx: &egui::Context) {
+        let next = display::step_size(&self.settings.size, step);
+        if next != self.settings.size {
+            self.set_size(next, ctx);
+        }
     }
 
     fn toggle_pin(&mut self, ctx: &egui::Context) {
@@ -172,8 +254,20 @@ impl GamePulse {
 
     fn toggle_overlay(&mut self) {
         self.overlay_open = !self.overlay_open;
+        if self.overlay_open {
+            self.overlay_start = None;
+        }
         self.settings.overlay = self.overlay_open;
         self.save_settings();
+    }
+
+    fn toggle_popup(&mut self, kind: PopupKind) {
+        self.popup = if self.popup == Some(kind) {
+            None
+        } else {
+            Some(kind)
+        };
+        self.popup_scroll = 0.0;
     }
 
     fn toggle_recording(&mut self) {
@@ -201,11 +295,101 @@ impl GamePulse {
         }
     }
 
-    fn track_window_position(&mut self, ctx: &egui::Context) {
-        if let Some(rect) = ctx.input(|i| i.viewport().outer_rect) {
-            self.settings.window_pos = Some([rect.min.x as i32, rect.min.y as i32]);
+    fn apply_choice(&mut self, choice: Choice, ctx: &egui::Context) {
+        match choice {
+            Choice::Theme(key) => self.set_theme(key),
+            Choice::Layout(key) => self.set_layout(key, ctx),
+            Choice::Size(key) => self.set_size(key, ctx),
+            Choice::Fps(key) => self.set_fps(key),
         }
     }
+
+    // ----- état de la fenêtre -----
+
+    fn update_environment(&mut self, ctx: &egui::Context) {
+        let zoom = ctx.zoom_factor();
+        if let Some(m) = ctx.input(|i| i.viewport().monitor_size) {
+            // La taille de l'écran est donnée en points egui : on revient aux unités natives.
+            self.monitor = Some((m.x * zoom, m.y * zoom));
+        }
+        if let Some(rect) = ctx.input(|i| i.viewport().outer_rect) {
+            self.settings.window_pos =
+                Some([(rect.min.x * zoom) as i32, (rect.min.y * zoom) as i32]);
+        }
+        if !self.fit_done && self.monitor.is_some() {
+            self.fit_done = true;
+            self.apply_window_size(ctx);
+        }
+        if self.resize_wait > 0 {
+            self.resize_wait -= 1;
+            if self.resize_wait == 0 {
+                self.send_window_size(ctx);
+            }
+            ctx.request_repaint();
+        }
+    }
+
+    fn handle_keys(&mut self, ctx: &egui::Context) {
+        let typed = |key: Key| ctx.input(|i| i.key_pressed(key) && !i.modifiers.command);
+        if typed(Key::Escape) {
+            self.popup = None;
+        }
+        if typed(Key::T) {
+            self.toggle_popup(PopupKind::Theme);
+        }
+        if typed(Key::V) {
+            self.toggle_popup(PopupKind::Layout);
+        }
+        if typed(Key::S) {
+            self.toggle_popup(PopupKind::Size);
+        }
+        if typed(Key::P) {
+            self.toggle_pin(ctx);
+        }
+        if typed(Key::O) {
+            self.toggle_overlay();
+        }
+        if typed(Key::R) {
+            self.toggle_recording();
+        }
+        if typed(Key::Plus) || typed(Key::Equals) {
+            self.step_size(1, ctx);
+        }
+        if typed(Key::Minus) {
+            self.step_size(-1, ctx);
+        }
+    }
+
+    /// Fait glisser les jauges vers leur nouvelle valeur et suit l'échelle du réseau.
+    fn smooth(&mut self, view: &View, now: f64) {
+        let instant = Instant::now();
+        let dt = instant
+            .duration_since(self.last_frame)
+            .as_secs_f32()
+            .min(0.1);
+        self.last_frame = instant;
+        let mut moving = false;
+        for i in 0..5 {
+            let target = view.values[i].unwrap_or(0.0);
+            let next = display::smooth_towards(self.shown[i], target, dt);
+            if next != target {
+                moving = true;
+            }
+            self.shown[i] = next;
+        }
+        self.moving = moving;
+        let peak = self
+            .history
+            .peak(Series::NetDown, now, HISTORY_SECONDS as f64)
+            .max(
+                self.history
+                    .peak(Series::NetUp, now, HISTORY_SECONDS as f64),
+            );
+        let target = display::net_axis_max(peak as f64) as f32;
+        self.net_scale = display::follow_scale(self.net_scale, target, dt);
+    }
+
+    // ----- contenu affiché -----
 
     fn build_view(&self) -> View {
         let theme = self.theme;
@@ -216,6 +400,9 @@ impl GamePulse {
                 chips: std::array::from_fn(|_| "--".to_string()),
                 diag: "En attente des mesures…".to_string(),
                 diag_color: theme.dim,
+                net_name: "Réseau".to_string(),
+                net_down: String::new(),
+                net_up: String::new(),
             };
         };
         let gpu = sample.gpu.as_ref();
@@ -246,6 +433,8 @@ impl GamePulse {
             },
             String::new(),
         ];
+        let net_down = format_bitrate(sample.net_down_bps);
+        let net_up = format_bitrate(sample.net_up_bps);
         let chips = [
             opt(gpu.and_then(|g| g.power_w), "W"),
             opt(gpu.and_then(|g| g.clock_mhz), "MHz"),
@@ -255,10 +444,10 @@ impl GamePulse {
                 .map(|g| format!("{:.2} GHz", g))
                 .unwrap_or_else(|| "--".to_string()),
             format_rate(sample.disk_read_bps + sample.disk_write_bps),
-            format_rate(sample.net_down_bps),
-            format_rate(sample.net_up_bps),
+            net_down.clone(),
+            net_up.clone(),
         ];
-        let notes = crate::sensors::diagnose(sample);
+        let notes = diagnose(sample);
         let (diag, diag_color) = if !notes.is_empty() {
             (
                 notes
@@ -271,7 +460,7 @@ impl GamePulse {
             )
         } else if sample.gpu.is_none() {
             (
-  "Carte NVIDIA non détectée : seules les mesures du processeur et de la mémoire sont disponibles."
+         "Carte NVIDIA non détectée : seules les mesures du processeur et de la mémoire sont disponibles."
       .to_string(),
   theme.dim,
      )
@@ -287,27 +476,32 @@ impl GamePulse {
             chips,
             diag,
             diag_color,
+            net_name: sample
+                .net_name
+                .clone()
+                .unwrap_or_else(|| "Réseau".to_string()),
+            net_down,
+            net_up,
         }
     }
 
     fn overlay_rows(&self) -> Vec<OverlayRow> {
         let theme = self.theme;
         let Some(sample) = &self.last else {
-            return vec![
-                ("CPU", "--".to_string(), theme.dim),
-                ("GPU", "--".to_string(), theme.dim),
-                ("RAM", "--".to_string(), theme.dim),
-                ("VRAM", "--".to_string(), theme.dim),
-            ];
+            return ["CPU", "GPU", "RAM", "VRAM", "NET"]
+                .iter()
+                .map(|name| (*name, "--".to_string(), theme.dim))
+                .collect();
         };
         let gpu = sample.gpu.as_ref();
         let gpu_load = gpu.and_then(|g| g.load_pct);
-        let gpu_text = match (gpu_load, gpu.and_then(|g| g.temp_c)) {
+        let gpu_temp = gpu.and_then(|g| g.temp_c);
+        let gpu_text = match (gpu_load, gpu_temp) {
             (Some(load), Some(temp)) => format!("{:.0}%  {:.0}°C", load, temp),
             (Some(load), None) => format!("{:.0}%", load),
             _ => "N/A".to_string(),
         };
-        let gpu_color = match (gpu_load, gpu.and_then(|g| g.temp_c)) {
+        let gpu_color = match (gpu_load, gpu_temp) {
             (Some(load), Some(temp)) if load < 90.0 => temp_color(temp, theme),
             (Some(load), _) => load_color(load, theme),
             _ => theme.dim,
@@ -331,14 +525,95 @@ impl GamePulse {
                     .unwrap_or_else(|| "N/A".to_string()),
                 vram.map(|v| load_color(v, theme)).unwrap_or(theme.dim),
             ),
+            (
+                "NET",
+                format!("↓ {}", format_bitrate(sample.net_down_bps)),
+                theme.accent,
+            ),
+        ]
+    }
+
+    // ----- barre de titre -----
+
+    fn title_pills(&self) -> [(Pill<'static>, Action); 6] {
+        let open = self.popup;
+        [
+            (
+                Pill {
+                    id: "theme",
+                    label: "THÈME",
+                    tooltip: "Choisir les couleurs (raccourci : T)",
+                    checked: open == Some(PopupKind::Theme),
+                    danger: false,
+                    dot: false,
+                },
+                Action::Popup(PopupKind::Theme),
+            ),
+            (
+                Pill {
+                    id: "layout",
+                    label: "VUE",
+                    tooltip: "Choisir la disposition (raccourci : V)",
+                    checked: open == Some(PopupKind::Layout),
+                    danger: false,
+                    dot: false,
+                },
+                Action::Popup(PopupKind::Layout),
+            ),
+            (
+                Pill {
+                    id: "size",
+                    label: "TAILLE",
+                    tooltip: "Taille de la fenêtre et fluidité (raccourcis : S, + et -)",
+                    checked: open == Some(PopupKind::Size),
+                    danger: false,
+                    dot: false,
+                },
+                Action::Popup(PopupKind::Size),
+            ),
+            (
+                Pill {
+                    id: "pin",
+                    label: "ÉPINGLER",
+                    tooltip: "Garde cette fenêtre au premier plan (raccourci : P)",
+                    checked: self.settings.always_on_top,
+                    danger: false,
+                    dot: false,
+                },
+                Action::Pin,
+            ),
+            (
+                Pill {
+                    id: "overlay",
+                    label: "OVERLAY",
+                    tooltip: "Petit affichage transparent au-dessus du jeu, double-clic pour le fermer (raccourci : O)",
+                    checked: self.overlay_open,
+                    danger: false,
+                    dot: false,
+                },
+                Action::Overlay,
+            ),
+            (
+                Pill {
+                    id: "rec",
+                    label: "REC",
+                    tooltip: "Enregistre les mesures dans un fichier CSV (raccourci : R)",
+                    checked: self.recorder.recording(),
+                    danger: true,
+                    dot: true,
+                },
+                Action::Rec,
+            ),
         ]
     }
 
     fn draw_title_bar(
-        &mut self,
+        &self,
         ui: &Ui,
         ctx: &egui::Context,
         title: Rect,
+        plan: &TitlePlan,
+        widths: &[f32],
         actions: &mut Vec<Action>,
     ) {
         let theme = self.theme;
@@ -352,18 +627,25 @@ impl GamePulse {
             ctx.send_viewport_cmd(ViewportCommand::StartDrag);
         }
 
-        let cy = title.center().y;
+        let cy = title.min.y + layouts::TITLE_ROW / 2.0;
         let origin = pos2(title.min.x + 4.0, cy);
         let logo_font = font(24.0);
         let glow = with_alpha(theme.accent, 34);
         for (dx, dy) in [(-1.5_f32, -1.5_f32), (1.5, -1.5), (-1.5, 1.5), (1.5, 1.5)] {
-            let at = origin + vec2(dx, dy);
-            draw_spaced(painter, at, "GAME PULSE", &logo_font, glow, 3.0, false);
+            draw_spaced(
+                painter,
+                origin + vec2(dx, dy),
+                LOGO_TEXT,
+                &logo_font,
+                glow,
+                3.0,
+                false,
+            );
         }
         let width = draw_spaced(
             painter,
             origin,
-            "GAME PULSE",
+            LOGO_TEXT,
             &logo_font,
             theme.accent,
             3.0,
@@ -377,11 +659,8 @@ impl GamePulse {
             theme.dim,
         );
 
-        let mut x = title.max.x;
-        let close = Rect::from_center_size(pos2(x - 15.0, cy), vec2(30.0, 30.0));
-        x -= 38.0;
-        let minimize = Rect::from_center_size(pos2(x - 15.0, cy), vec2(30.0, 30.0));
-        x -= 46.0;
+        let close = Rect::from_center_size(pos2(title.max.x - 15.0, cy), vec2(30.0, 30.0));
+        let minimize = Rect::from_center_size(pos2(title.max.x - 53.0, cy), vec2(30.0, 30.0));
         if icon_button(ui, close, theme, "close", WinIcon::Close).clicked() {
             actions.push(Action::Close);
         }
@@ -389,108 +668,50 @@ impl GamePulse {
             actions.push(Action::Minimize);
         }
 
-        let theme_label = format!("THÈME · {}", theme.label.to_uppercase());
-        let layout_label = format!("VUE · {}", self.layout.label.to_uppercase());
-        let rec_on = self.recorder.recording();
-        let buttons: [(Pill, Action); 5] = [
-            (
-                Pill {
-                    id: "rec",
-                    label: "REC",
-                    tooltip: "Enregistre les mesures dans un fichier CSV",
-                    checked: rec_on,
-                    danger: true,
-                    dot: true,
-                },
-                Action::Rec,
-            ),
-            (
-                Pill {
-                    id: "overlay",
-                    label: "OVERLAY",
-                    tooltip: "Petit affichage transparent qui reste au-dessus du jeu (double-clic pour le fermer)",
-                    checked: self.overlay_open,
-                    danger: false,
-                    dot: false,
-                },
-                Action::Overlay,
-            ),
-            (
-                Pill {
-                    id: "pin",
-                    label: "ÉPINGLER",
-                    tooltip: "Garde cette fenêtre au premier plan",
-                    checked: self.settings.always_on_top,
-                    danger: false,
-                    dot: false,
-                },
-                Action::Pin,
-            ),
-            (
-                Pill {
-                    id: "layout",
-                    label: &layout_label,
-                    tooltip: "Change la façade : Classique, Compact ou Cockpit",
-                    checked: false,
-                    danger: false,
-                    dot: false,
-                },
-                Action::Layout,
-            ),
-            (
-                Pill {
-                    id: "theme",
-                    label: &theme_label,
-                    tooltip: "Change les couleurs",
-                    checked: false,
-                    danger: false,
-                    dot: false,
-                },
-                Action::Theme,
-            ),
-        ];
-        for (pill, action) in buttons {
-            let w = pill_width(painter, &pill);
-            let rect = Rect::from_min_size(pos2(x - w, cy - 15.0), vec2(w, 30.0));
-            x -= w + 8.0;
-            if pill_button(ui, rect, theme, &pill).clicked() {
-                actions.push(action);
+        let pills = self.title_pills();
+        if plan.single_row {
+            let mut x = minimize.min.x - 14.0;
+            for (index, (pill, action)) in pills.iter().enumerate().rev() {
+                let w = widths[index];
+                let rect = Rect::from_min_size(pos2(x - w, cy - 15.0), vec2(w, 30.0));
+                x -= w + BUTTON_GAP;
+                if pill_button(ui, rect, theme, pill).clicked() {
+                    actions.push(*action);
+                }
+            }
+        } else {
+            for (row_index, row) in plan.rows.iter().enumerate() {
+                let y = title.min.y
+                    + layouts::TITLE_ROW
+                    + layouts::TITLE_EXTRA_ROW * row_index as f32
+                    + layouts::TITLE_EXTRA_ROW / 2.0;
+                let mut x = title.min.x;
+                for index in row {
+                    let w = widths[*index];
+                    let rect = Rect::from_min_size(pos2(x, y - 15.0), vec2(w, 30.0));
+                    x += w + BUTTON_GAP;
+                    let (pill, action) = &pills[*index];
+                    if pill_button(ui, rect, theme, pill).clicked() {
+                        actions.push(*action);
+                    }
+                }
             }
         }
     }
 
-    /// Fait glisser les jauges vers leur nouvelle valeur, à 25 images par seconde au plus
-    /// (pour ne pas redessiner la fenêtre sans arrêt).
-    fn smooth_gauges(&mut self, ctx: &egui::Context, view: &View) {
-        let now = Instant::now();
-        let dt = now.duration_since(self.last_frame).as_secs_f32().min(0.1);
-        self.last_frame = now;
-        let mut moving = false;
-        for i in 0..5 {
-            let target = view.values[i].unwrap_or(0.0);
-            let next = smooth_towards(self.shown[i], target, dt);
-            if next != target {
-                moving = true;
-            }
-            self.shown[i] = next;
-        }
-        if moving {
-            ctx.request_repaint_after(Duration::from_millis(40));
-        }
-    }
+    // ----- corps de la fenêtre -----
 
-    fn draw_body(&self, ui: &Ui, arrangement: &Arrangement, view: &View) {
+    fn draw_body(&self, ui: &Ui, arrangement: &Arrangement, view: &View, now: f64) {
         let theme = self.theme;
         let painter = ui.painter();
 
-        for (i, rect) in arrangement.gauges.iter().enumerate() {
+        for (i, rect) in arrangement.gauges.iter().enumerate().take(5) {
             draw_card(painter, *rect, theme, 22.0);
-            let shown = self.shown[i];
             let gauge = Gauge {
                 title: GAUGE_TITLES[i],
                 unit: GAUGE_UNITS[i],
                 value: view.values[i],
-                shown,
+                shown: self.shown[i],
                 maximum: 100.0,
                 subtitle: &view.subtitles[i],
                 is_temperature: i == 4,
@@ -498,34 +719,79 @@ impl GamePulse {
             draw_gauge(painter, *rect, theme, &gauge);
         }
 
-        let graph = arrangement.graph;
-        draw_card(painter, graph, theme, 22.0);
-        let inner = graph.shrink2(vec2(14.0, 8.0));
-        let series = [
-            GraphSeries {
-                label: "CPU",
-                color: theme.cpu,
-                values: self.history.series(Series::Cpu),
-            },
-            GraphSeries {
-                label: "GPU",
-                color: theme.gpu,
-                values: self.history.series(Series::Gpu),
-            },
-            GraphSeries {
-                label: "RAM",
-                color: theme.ram,
-                values: self.history.series(Series::Ram),
-            },
-        ];
-        draw_graph(painter, inner, theme, &series, self.history.size());
-        painter.text(
-            pos2(inner.max.x - 2.0, inner.min.y + 14.0),
-            Align2::RIGHT_CENTER,
-            "2 dernières minutes",
-            font(11.0),
-            theme.dim,
-        );
+        let span = HISTORY_SECONDS as f64;
+        if let Some(rect) = arrangement.perf {
+            draw_card(painter, rect, theme, 22.0);
+            let last = |s: Series| self.history.series(s).back().copied().unwrap_or(0.0);
+            let series = [
+                GraphSeries {
+                    label: "CPU",
+                    value_text: format!("{:.0}%", last(Series::Cpu)),
+                    color: theme.cpu,
+                    values: self.history.series(Series::Cpu),
+                },
+                GraphSeries {
+                    label: "GPU",
+                    value_text: format!("{:.0}%", last(Series::Gpu)),
+                    color: theme.gpu,
+                    values: self.history.series(Series::Gpu),
+                },
+                GraphSeries {
+                    label: "RAM",
+                    value_text: format!("{:.0}%", last(Series::Ram)),
+                    color: theme.ram,
+                    values: self.history.series(Series::Ram),
+                },
+            ];
+            let graph = GraphView {
+                times: self.history.times(),
+                now,
+                span,
+                y_max: 100.0,
+                axis: Axis::Percent,
+                caption: "2 dernières minutes",
+            };
+            draw_graph(
+                painter,
+                rect.shrink2(vec2(12.0, 6.0)),
+                theme,
+                &graph,
+                &series,
+            );
+        }
+
+        if let Some(rect) = arrangement.net {
+            draw_card(painter, rect, theme, 22.0);
+            let series = [
+                GraphSeries {
+                    label: "Reçu",
+                    value_text: view.net_down.clone(),
+                    color: theme.accent,
+                    values: self.history.series(Series::NetDown),
+                },
+                GraphSeries {
+                    label: "Envoyé",
+                    value_text: view.net_up.clone(),
+                    color: theme.accent2,
+                    values: self.history.series(Series::NetUp),
+                },
+            ];
+            let graph = GraphView {
+                times: self.history.times(),
+                now,
+                span,
+                y_max: self.net_scale,
+                axis: Axis::Bitrate,
+                caption: &view.net_name,
+            };
+            draw_graph(
+                painter,
+                rect.shrink2(vec2(12.0, 6.0)),
+                theme,
+                &graph,
+                &series,
+            );
+        }
 
         if let Some(rect) = arrangement.procs {
             draw_card(painter, rect, theme, 22.0);
@@ -544,12 +810,12 @@ impl GamePulse {
             draw_process_list(painter, list, theme, &self.top);
         }
 
-        for (i, rect) in arrangement.chips.iter().enumerate() {
+        for (i, rect) in arrangement.chips.iter().enumerate().take(7) {
             draw_chip(painter, *rect, theme, CHIP_TITLES[i], &view.chips[i]);
         }
     }
 
-    fn draw_bottom_bar(&mut self, ui: &Ui, bar: Rect, view: &View, actions: &mut Vec<Action>) {
+    fn draw_bottom_bar(&self, ui: &Ui, bar: Rect, view: &View, actions: &mut Vec<Action>) {
         let theme = self.theme;
         let painter = ui.painter();
         draw_card(painter, bar, theme, 16.0);
@@ -592,6 +858,180 @@ impl GamePulse {
             galley,
             view.diag_color,
         );
+    }
+
+    // ----- panneaux de choix -----
+
+    fn popup_sections(kind: PopupKind) -> Vec<SectionSpec> {
+        match kind {
+            PopupKind::Theme => vec![SectionSpec {
+                count: THEMES.len(),
+                cell_w: 132.0,
+                cell_h: 96.0,
+            }],
+            PopupKind::Layout => vec![SectionSpec {
+                count: LAYOUTS.len(),
+                cell_w: 172.0,
+                cell_h: 116.0,
+            }],
+            PopupKind::Size => vec![
+                SectionSpec {
+                    count: SIZES.len(),
+                    cell_w: 104.0,
+                    cell_h: 92.0,
+                },
+                SectionSpec {
+                    count: FPS_MODES.len(),
+                    cell_w: 168.0,
+                    cell_h: 62.0,
+                },
+            ],
+        }
+    }
+
+    fn popup_titles(kind: PopupKind) -> &'static [&'static str] {
+        match kind {
+            PopupKind::Theme => &["Choisis un thème (raccourci : T)"],
+            PopupKind::Layout => &["Choisis une vue : la fenêtre s'adapte (raccourci : V)"],
+            PopupKind::Size => &[
+                "Taille de la fenêtre (raccourcis : + et -)",
+                "Fluidité de l'affichage",
+            ],
+        }
+    }
+
+    /// Dessine le panneau ouvert et renvoie le choix éventuel.
+    fn draw_popup(
+        &mut self,
+        ui: &Ui,
+        ctx: &egui::Context,
+        full: Rect,
+        title: Rect,
+    ) -> Option<Choice> {
+        let kind = self.popup?;
+        let theme = self.theme;
+        let sections = Self::popup_sections(kind);
+        let geometry = layouts::popup_geometry(full, title.max.y + 6.0, &sections);
+        let pointer = ctx.input(|i| i.pointer.interact_pos());
+
+        let max_scroll = (geometry.content_height - geometry.panel.height()).max(0.0);
+        if pointer.is_some_and(|p| geometry.panel.contains(p)) {
+            let wheel = ctx.input(|i| i.smooth_scroll_delta().y);
+            self.popup_scroll -= wheel;
+        }
+        self.popup_scroll = self.popup_scroll.clamp(0.0, max_scroll);
+
+        let painter = ui.painter();
+        draw_popup_panel(painter, geometry.panel, theme);
+        let inner = geometry.panel.shrink(2.0);
+        let clip = painter.with_clip_rect(inner);
+        // Bloque les clics sur ce qui est derrière le panneau.
+        ui.interact(
+            geometry.panel,
+            ui.scope_id().with("popup_panel"),
+            Sense::click_and_drag(),
+        );
+
+        let offset = geometry.panel.min.to_vec2() - vec2(0.0, self.popup_scroll);
+        let titles = Self::popup_titles(kind);
+        let mut choice = None;
+        for (section, cells) in geometry.cells.iter().enumerate() {
+            if let Some(text) = titles.get(section) {
+                clip.text(
+                    pos2(
+                        geometry.panel.min.x + layouts::POPUP_PAD,
+                        geometry.headers[section] + 10.0 - self.popup_scroll + geometry.panel.min.y,
+                    ),
+                    Align2::LEFT_CENTER,
+                    *text,
+                    font(12.0),
+                    theme.dim,
+                );
+            }
+            for (index, cell) in cells.iter().enumerate() {
+                let rect = cell.translate(offset);
+                let visible = rect.intersect(inner);
+                let mut hovered = false;
+                if visible.width() > 2.0 && visible.height() > 2.0 {
+                    let id = ui.scope_id().with(("popup_cell", section, index));
+                    let response = ui.interact(visible, id, Sense::click());
+                    hovered = response.hovered();
+                    if hovered {
+                        ctx.set_cursor_icon(CursorIcon::PointingHand);
+                    }
+                    if response.clicked() {
+                        choice = match (kind, section) {
+                            (PopupKind::Theme, _) => Some(Choice::Theme(THEMES[index].key)),
+                            (PopupKind::Layout, _) => Some(Choice::Layout(LAYOUTS[index].key)),
+                            (PopupKind::Size, 0) => Some(Choice::Size(SIZES[index].key)),
+                            (PopupKind::Size, _) => Some(Choice::Fps(FPS_MODES[index].key)),
+                        };
+                    }
+                }
+                match (kind, section) {
+                    (PopupKind::Theme, _) => {
+                        draw_theme_swatch(&clip, rect, &THEMES[index]);
+                        draw_cell_frame(
+                            &clip,
+                            rect,
+                            theme,
+                            THEMES[index].key == self.theme.key,
+                            hovered,
+                        );
+                    }
+                    (PopupKind::Layout, _) => {
+                        let info = &LAYOUTS[index];
+                        draw_card(&clip, rect, theme, 11.0);
+                        let thumb = Rect::from_min_max(
+                            rect.min + vec2(8.0, 8.0),
+                            rect.max - vec2(8.0, 26.0),
+                        );
+                        draw_layout_thumbnail(&clip, thumb, theme, info);
+                        bold(
+                            &clip,
+                            pos2(rect.center().x, rect.max.y - 12.0),
+                            Align2::CENTER_CENTER,
+                            info.label,
+                            font(12.0),
+                            theme.text,
+                        );
+                        draw_cell_frame(&clip, rect, theme, info.key == self.layout.key, hovered);
+                    }
+                    (PopupKind::Size, 0) => {
+                        let max_zoom = SIZES[SIZES.len() - 1].zoom;
+                        draw_size_cell(&clip, rect, theme, &SIZES[index], max_zoom);
+                        draw_cell_frame(
+                            &clip,
+                            rect,
+                            theme,
+                            SIZES[index].key == self.settings.size,
+                            hovered,
+                        );
+                    }
+                    (PopupKind::Size, _) => {
+                        draw_fps_cell(&clip, rect, theme, &FPS_MODES[index]);
+                        draw_cell_frame(
+                            &clip,
+                            rect,
+                            theme,
+                            FPS_MODES[index].key == self.settings.fps,
+                            hovered,
+                        );
+                    }
+                }
+            }
+        }
+
+        // Un clic en dehors du panneau (et en dehors de la barre de titre) le ferme.
+        let pressed = ctx.input(|i| i.pointer.any_pressed());
+        if pressed {
+            if let Some(p) = pointer {
+                if !geometry.panel.contains(p) && !title.contains(p) {
+                    self.popup = None;
+                }
+            }
+        }
+        choice
     }
 
     /// Zones sur les bords de la fenêtre pour la redimensionner (elle n'a pas de bordure Windows).
@@ -666,24 +1106,29 @@ impl GamePulse {
         }
     }
 
+    // ----- overlay -----
+
     fn show_overlay(&mut self, ctx: &egui::Context) {
         let theme = self.theme;
+        let zoom = self.zoom;
         let rows = self.overlay_rows();
+        if self.overlay_start.is_none() {
+            self.overlay_start = match self.settings.overlay_pos {
+                Some(p) => Some(pos2(p[0] as f32, p[1] as f32)),
+                None => self
+                    .monitor
+                    .map(|(w, _)| pos2(w - OVERLAY_SIZE[0] * zoom - 30.0, 30.0)),
+            };
+        }
         let mut builder = ViewportBuilder::default()
             .with_title("Game Pulse - overlay")
-            .with_inner_size(OVERLAY_SIZE)
+            .with_inner_size([OVERLAY_SIZE[0] * zoom, OVERLAY_SIZE[1] * zoom])
             .with_decorations(false)
             .with_transparent(true)
             .with_always_on_top()
             .with_taskbar(false)
             .with_resizable(false);
-        let start = match self.settings.overlay_pos {
-            Some(p) => Some(pos2(p[0] as f32, p[1] as f32)),
-            None => ctx
-                .input(|i| i.viewport().monitor_size)
-                .map(|m| pos2(m.x - OVERLAY_SIZE[0] - 30.0, 30.0)),
-        };
-        if let Some(p) = start {
+        if let Some(p) = self.overlay_start {
             builder = builder.with_position(p);
         }
 
@@ -702,7 +1147,7 @@ impl GamePulse {
                     Stroke::new(1.5, with_alpha(theme.accent, 120)),
                     StrokeKind::Inside,
                 );
-                let row_height = (rect.height() - 20.0) / rows.len() as f32;
+                let row_height = (rect.height() - 20.0) / rows.len().max(1) as f32;
                 for (i, (label, text, color)) in rows.iter().enumerate() {
                     let y = rect.min.y + 10.0 + row_height * (i as f32 + 0.5);
                     bold(
@@ -737,7 +1182,8 @@ impl GamePulse {
             },
         );
         if let Some(rect) = outer {
-            self.settings.overlay_pos = Some([rect.min.x as i32, rect.min.y as i32]);
+            self.settings.overlay_pos =
+                Some([(rect.min.x * zoom) as i32, (rect.min.y * zoom) as i32]);
         }
         if close {
             self.overlay_open = false;
@@ -754,16 +1200,28 @@ impl GamePulse {
         let ok = self.received >= 1;
         let has_gpu = self.last.as_ref().is_some_and(|s| s.gpu.is_some());
         let text = format!(
-            "{} mesures={} gpu={} processus={}\n",
+            "{} mesures={} gpu={} processus={} reseau={}\n",
             if ok { "OK" } else { "ECHEC" },
             self.received,
             if has_gpu { "oui" } else { "non" },
-            self.top.len()
+            self.top.len(),
+            self.last
+                .as_ref()
+                .and_then(|s| s.net_name.clone())
+                .unwrap_or_else(|| "aucun".to_string())
         );
         let _ = std::fs::write(&test.report, text);
         SELFTEST_OK.store(ok, Ordering::Relaxed);
         ctx.send_viewport_cmd(ViewportCommand::Close);
     }
+}
+
+/// Largeur d'un texte dessiné lettre par lettre avec un espacement.
+fn spaced_width(painter: &egui::Painter, text: &str, size: f32, spacing: f32) -> f32 {
+    let f = font(size);
+    text.chars()
+        .map(|c| text_width(painter, &c.to_string(), &f) + spacing)
+        .sum()
 }
 
 impl eframe::App for GamePulse {
@@ -776,10 +1234,12 @@ impl eframe::App for GamePulse {
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
-        self.track_window_position(&ctx);
+        self.update_environment(&ctx);
+        self.handle_keys(&ctx);
         let theme = self.theme;
+        let now = now_unix();
         let view = self.build_view();
-        self.smooth_gauges(&ctx, &view);
+        self.smooth(&view, now);
         let full = ui.max_rect();
         let painter = ui.painter().clone();
 
@@ -791,25 +1251,28 @@ impl eframe::App for GamePulse {
             StrokeKind::Inside,
         );
 
-        let inner = full.shrink2(vec2(MARGIN_X, MARGIN_Y));
-        let title = Rect::from_min_size(inner.min, vec2(inner.width(), TITLE_HEIGHT));
-        let bar = Rect::from_min_max(pos2(inner.min.x, inner.max.y - BAR_HEIGHT), inner.max);
-        let body = Rect::from_min_max(
-            pos2(inner.min.x, title.max.y + GAP),
-            pos2(inner.max.x, bar.min.y - GAP),
-        );
-        let arrangement = layouts::arrange(self.layout.key, body);
+        // Barre de titre : les boutons passent à la ligne si la fenêtre est étroite.
+        let pills = self.title_pills();
+        let widths: Vec<f32> = pills
+            .iter()
+            .map(|(pill, _)| pill_width(&painter, pill))
+            .collect();
+        let logo_width = spaced_width(&painter, LOGO_TEXT, 24.0, 3.0) + 60.0;
+        let available = (full.width() - 2.0 * layouts::MARGIN_X).max(100.0);
+        let plan = layouts::plan_title(&widths, logo_width, 84.0, available, BUTTON_GAP);
+        let zones = layouts::regions(full, plan.row_count());
+        let arrangement = layouts::arrange(self.layout.key, zones.body);
 
         let mut actions: Vec<Action> = Vec::new();
-        self.draw_body(ui, &arrangement, &view);
-        self.draw_title_bar(ui, &ctx, title, &mut actions);
-        self.draw_bottom_bar(ui, bar, &view, &mut actions);
+        self.draw_body(ui, &arrangement, &view, now);
+        self.draw_title_bar(ui, &ctx, zones.title, &plan, &widths, &mut actions);
+        self.draw_bottom_bar(ui, zones.bar, &view, &mut actions);
         self.resize_handles(ui, &ctx, full);
+        let choice = self.draw_popup(ui, &ctx, full, zones.title);
 
         for action in actions {
             match action {
-                Action::Theme => self.cycle_theme(),
-                Action::Layout => self.cycle_layout(&ctx),
+                Action::Popup(kind) => self.toggle_popup(kind),
                 Action::Pin => self.toggle_pin(&ctx),
                 Action::Overlay => self.toggle_overlay(),
                 Action::Rec => self.toggle_recording(),
@@ -818,9 +1281,19 @@ impl eframe::App for GamePulse {
                 Action::Sessions => self.open_folder(),
             }
         }
+        if let Some(choice) = choice {
+            self.apply_choice(choice, &ctx);
+            self.popup = None;
+        }
         if self.overlay_open {
             self.show_overlay(&ctx);
         }
+
+        // Prochaine image : vitesse choisie tant que quelque chose bouge, plus calme sinon.
+        let fps = display::fps_mode(&self.settings.fps).fps;
+        let active = self.moving || self.popup.is_some();
+        let wanted = if active { fps } else { fps.min(15) };
+        ctx.request_repaint_after(Duration::from_millis(display::frame_interval_ms(wanted)));
     }
 
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
@@ -833,16 +1306,6 @@ impl eframe::App for GamePulse {
         }
         self.save_settings();
     }
-}
-
-/// Un pas de lissage : rapproche `current` de `target` sans jamais le dépasser.
-/// Renvoie exactement `target` quand l'écart devient invisible.
-pub fn smooth_towards(current: f32, target: f32, dt: f32) -> f32 {
-    let diff = target - current;
-    if diff.abs() < 0.2 {
-        return target;
-    }
-    current + diff * (1.0 - (-dt.max(0.0) * 18.0).exp())
 }
 
 fn setup_fonts(ctx: &egui::Context) {
@@ -933,11 +1396,14 @@ pub fn run(args: Vec<String>) -> i32 {
         settings::load(&settings_path)
     };
     let layout = layouts::get(&settings.layout);
+    let zoom =
+        display::effective_zoom(display::size_preset(&settings.size).zoom, layout.size, None);
 
+    // Ici les tailles sont en unités natives de la fenêtre : on applique le zoom.
     let mut viewport = ViewportBuilder::default()
         .with_title(APP_NAME)
-        .with_inner_size([layout.size.0, layout.size.1])
-        .with_min_inner_size([layout.min_size.0, layout.min_size.1])
+        .with_inner_size([layout.size.0 * zoom, layout.size.1 * zoom])
+        .with_min_inner_size([layout.min_size.0 * zoom, layout.min_size.1 * zoom])
         .with_decorations(false)
         .with_transparent(true)
         .with_icon(Arc::new(make_icon()));
@@ -985,30 +1451,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn lissage_des_jauges() {
-        // Ne dépasse jamais la cible, dans les deux sens.
-        let mut value = 0.0_f32;
-        for _ in 0..200 {
-            value = smooth_towards(value, 80.0, 0.04);
-            assert!(value <= 80.0);
-        }
-        assert_eq!(value, 80.0, "arrive exactement sur la cible");
-        let mut value = 100.0_f32;
-        for _ in 0..200 {
-            value = smooth_towards(value, 20.0, 0.04);
-            assert!(value >= 20.0);
-        }
-        assert_eq!(value, 20.0);
-        // Un petit écart est absorbé tout de suite.
-        assert_eq!(smooth_towards(50.0, 50.1, 0.04), 50.1);
-        // Ça avance, mais pas d'un coup.
-        let step = smooth_towards(0.0, 100.0, 0.04);
-        assert!(step > 10.0 && step < 90.0);
-        // Un temps nul ou négatif ne fait pas reculer.
-        assert!(smooth_towards(0.0, 100.0, -1.0) >= 0.0);
-    }
-
-    #[test]
     fn icone_valide() {
         let icon = make_icon();
         assert_eq!(icon.width, 64);
@@ -1039,8 +1481,59 @@ mod tests {
     }
 
     #[test]
-    fn widgets_exportes() {
-        let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(100.0, 100.0));
-        assert!(crate::widgets::gauge_geometry(rect).1 > 0.0);
+    fn choix_possibles() {
+        // Chaque case des panneaux correspond à un choix valide.
+        for t in &THEMES {
+            assert!(theme::exists(t.key));
+        }
+        for l in &LAYOUTS {
+            assert!(layouts::exists(l.key));
+        }
+        for s in &SIZES {
+            assert!(display::size_exists(s.key));
+        }
+        for m in &FPS_MODES {
+            assert!(display::fps_exists(m.key));
+        }
+    }
+
+    #[test]
+    fn sections_des_panneaux() {
+        assert_eq!(
+            GamePulse::popup_sections(PopupKind::Theme)[0].count,
+            THEMES.len()
+        );
+        assert_eq!(
+            GamePulse::popup_sections(PopupKind::Layout)[0].count,
+            LAYOUTS.len()
+        );
+        let size = GamePulse::popup_sections(PopupKind::Size);
+        assert_eq!(size.len(), 2);
+        assert_eq!(size[0].count, SIZES.len());
+        assert_eq!(size[1].count, FPS_MODES.len());
+        for kind in [PopupKind::Theme, PopupKind::Layout, PopupKind::Size] {
+            let sections = GamePulse::popup_sections(kind);
+            assert_eq!(GamePulse::popup_titles(kind).len(), sections.len());
+        }
+    }
+
+    #[test]
+    fn panneaux_visibles_a_toutes_les_tailles_de_fenetre() {
+        for layout in &LAYOUTS {
+            for kind in [PopupKind::Theme, PopupKind::Layout, PopupKind::Size] {
+                for size in [layout.min_size, layout.size] {
+                    let window = Rect::from_min_size(Pos2::ZERO, vec2(size.0, size.1));
+                    let geometry =
+                        layouts::popup_geometry(window, 60.0, &GamePulse::popup_sections(kind));
+                    assert!(
+                        window.contains_rect(geometry.panel),
+                        "{} / {:?} : panneau hors fenêtre",
+                        layout.key,
+                        kind
+                    );
+                    assert!(geometry.panel.width() >= 100.0);
+                }
+            }
+        }
     }
 }

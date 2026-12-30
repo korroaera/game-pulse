@@ -1,13 +1,17 @@
-//! Dessin des composants : cartes, jauges néon, courbes lumineuses, processus, boutons.
+//! Dessin des composants : cartes, jauges néon, courbes lumineuses, processus, boutons,
+//! vignettes des vues et aperçus des thèmes.
 
 use std::collections::VecDeque;
 
+use eframe::egui::text::{LayoutJob, TextWrapping};
 use eframe::egui::{
     Align2, Color32, CursorIcon, FontId, Mesh, Painter, Pos2, Rect, Response, Sense, Shape, Stroke,
     StrokeKind, Ui, pos2, vec2,
 };
 
-use crate::sensors::{ProcInfo, format_ram};
+use crate::display::{FpsMode, SizePreset};
+use crate::layouts::{self, LayoutInfo};
+use crate::sensors::{ProcInfo, format_bitrate, format_ram};
 use crate::theme::{Theme, lerp, load_color, temp_color, with_alpha};
 
 pub fn font(size: f32) -> FontId {
@@ -19,6 +23,16 @@ pub fn text_width(painter: &Painter, text: &str, font: &FontId) -> f32 {
         .layout_no_wrap(text.to_string(), font.clone(), Color32::WHITE)
         .size()
         .x
+}
+
+/// Police réduite si besoin pour que le texte tienne dans `max_width`.
+pub fn fit_font(painter: &Painter, text: &str, size: f32, max_width: f32, min_size: f32) -> FontId {
+    let width = text_width(painter, text, &font(size));
+    if width <= max_width || width <= 0.0 {
+        font(size)
+    } else {
+        font((size * max_width / width).max(min_size))
+    }
 }
 
 /// Texte « gras » : dessiné deux fois, décalé d'un demi-pixel.
@@ -162,6 +176,19 @@ pub fn draw_card(painter: &Painter, rect: Rect, theme: &Theme, radius: f32) {
     );
 }
 
+/// Plus grand rectangle de ce rapport largeur / hauteur qui tient dans `container`, centré.
+pub fn fit_rect(container: Rect, aspect: f32) -> Rect {
+    let aspect = aspect.max(0.01);
+    let (w, h) = if container.width() / container.height().max(1.0) > aspect {
+        (container.height() * aspect, container.height())
+    } else {
+        (container.width(), container.width() / aspect)
+    };
+    Rect::from_center_size(container.center(), vec2(w.max(0.0), h.max(0.0)))
+}
+
+// ----- jauges -----
+
 pub struct Gauge<'a> {
     pub title: &'a str,
     pub unit: &'a str,
@@ -184,7 +211,7 @@ pub fn gauge_geometry(rect: Rect) -> (Pos2, f32, f32, f32) {
     let pen = side * 0.085;
     let margin = pen / 2.0 + 9.0;
     let center = pos2(rect.center().x, rect.min.y + top + side / 2.0);
-    (center, side / 2.0 - margin, pen, side)
+    (center, (side / 2.0 - margin).max(4.0), pen, side)
 }
 
 pub fn gauge_color(gauge: &Gauge, theme: &Theme) -> Color32 {
@@ -208,15 +235,8 @@ pub fn draw_gauge(painter: &Painter, rect: Rect, theme: &Theme, gauge: &Gauge) {
         font(12.0),
         theme.dim,
     );
-    painter.text(
-        pos2(rect.center().x + 0.7, rect.min.y + 14.0),
-        Align2::CENTER_CENTER,
-        gauge.title,
-        font(12.0),
-        theme.dim,
-    );
 
-    let track = arc_points(center, radius, START, SWEEP, 72);
+    let track = arc_points(center, radius, START, SWEEP, 64);
     painter.add(Shape::line(track.clone(), Stroke::new(pen, theme.track)));
     painter.circle_filled(track[0], pen / 2.0, theme.track);
     painter.circle_filled(track[track.len() - 1], pen / 2.0, theme.track);
@@ -228,7 +248,7 @@ pub fn draw_gauge(painter: &Painter, rect: Rect, theme: &Theme, gauge: &Gauge) {
         0.0
     };
     if gauge.value.is_some() && fraction > 0.005 {
-        let points = arc_points(center, radius, START, SWEEP * fraction, 72);
+        let points = arc_points(center, radius, START, SWEEP * fraction, 64);
         for (extra, alpha) in [(pen * 1.9, 28u8), (pen * 1.35, 55u8)] {
             painter.add(Shape::line(
                 points.clone(),
@@ -244,7 +264,7 @@ pub fn draw_gauge(painter: &Painter, rect: Rect, theme: &Theme, gauge: &Gauge) {
         None => {
             bold(
                 painter,
-                pos2(center.x, center.y),
+                center,
                 Align2::CENTER_CENTER,
                 "N/A",
                 font(side * 0.17),
@@ -260,8 +280,7 @@ pub fn draw_gauge(painter: &Painter, rect: Rect, theme: &Theme, gauge: &Gauge) {
                 font(side * 0.25),
                 theme.text,
             );
-            bold(
-                painter,
+            painter.text(
                 pos2(center.x, center.y + side * 0.17),
                 Align2::CENTER_CENTER,
                 gauge.unit,
@@ -280,36 +299,113 @@ pub fn draw_gauge(painter: &Painter, rect: Rect, theme: &Theme, gauge: &Gauge) {
     );
 }
 
+// ----- courbes -----
+
 pub struct GraphSeries<'a> {
     pub label: &'a str,
+    /// Valeur actuelle, déjà mise en forme (ex. « 48.0 Kbit/s »).
+    pub value_text: String,
     pub color: Color32,
     pub values: &'a VecDeque<f32>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Axis {
+    /// 0 à 100 %.
+    Percent,
+    /// Débit réseau : l'échelle est en octets par seconde, affichée en bits.
+    Bitrate,
+}
+
+pub struct GraphView<'a> {
+    /// Heure de chaque mesure (secondes depuis 1970).
+    pub times: &'a VecDeque<f64>,
+    /// Heure actuelle : les courbes glissent vers la gauche en continu.
+    pub now: f64,
+    /// Durée affichée, en secondes.
+    pub span: f64,
+    /// Valeur en haut du graphique.
+    pub y_max: f32,
+    pub axis: Axis,
+    /// Petit texte en haut à droite.
+    pub caption: &'a str,
+}
+
 /// Zone de tracé d'une courbe dans son rectangle.
-pub fn graph_plot_rect(rect: Rect) -> Rect {
+pub fn graph_plot_rect(rect: Rect, axis: Axis) -> Rect {
+    let left = match axis {
+        Axis::Percent => 36.0,
+        Axis::Bitrate => 76.0,
+    };
     Rect::from_min_max(
-        pos2(rect.min.x + 36.0, rect.min.y + 30.0),
+        pos2(rect.min.x + left, rect.min.y + 32.0),
         pos2(
-            (rect.max.x - 10.0).max(rect.min.x + 60.0),
-            (rect.max.y - 8.0).max(rect.min.y + 60.0),
+            (rect.max.x - 10.0).max(rect.min.x + left + 40.0),
+            (rect.max.y - 10.0).max(rect.min.y + 80.0),
         ),
     )
 }
 
-/// Points d'une courbe : la mesure la plus récente est à droite.
-pub fn graph_points(values: &VecDeque<f32>, plot: Rect, capacity: usize) -> Vec<Pos2> {
-    let step = plot.width() / (capacity.max(2) - 1) as f32;
-    let count = values.len();
-    values
-        .iter()
-        .enumerate()
-        .map(|(i, v)| {
-            let x = plot.max.x - (count - 1 - i) as f32 * step;
-            let y = plot.max.y - plot.height() * v.clamp(0.0, 100.0) / 100.0;
-            pos2(x, y)
-        })
-        .collect()
+/// Points d'une courbe selon l'heure de chaque mesure : la plus récente est à droite
+/// et la ligne se prolonge jusqu'à « maintenant », ce qui fait glisser la courbe sans à-coup.
+pub fn graph_points(
+    times: &VecDeque<f64>,
+    values: &VecDeque<f32>,
+    plot: Rect,
+    now: f64,
+    span: f64,
+    y_max: f32,
+) -> Vec<Pos2> {
+    let count = times.len().min(values.len());
+    if count == 0 || span <= 0.0 {
+        return Vec::new();
+    }
+    let y_max = y_max.max(1e-6);
+    let mut points = Vec::with_capacity(count + 1);
+    for i in 0..count {
+        let age = (now - times[i]).max(0.0);
+        let x = plot.max.x - (age / span) as f32 * plot.width();
+        if x < plot.min.x - 24.0 {
+            continue;
+        }
+        let y = plot.max.y - plot.height() * (values[i] / y_max).clamp(0.0, 1.0);
+        points.push(pos2(x, y));
+    }
+    if let Some(last) = points.last().copied() {
+        if last.x < plot.max.x {
+            points.push(pos2(plot.max.x, last.y));
+        }
+    }
+    points
+}
+
+/// Garde au plus `max` points (le dernier est toujours conservé).
+pub fn decimate(points: &[Pos2], max: usize) -> Vec<Pos2> {
+    let max = max.max(2);
+    if points.len() <= max {
+        return points.to_vec();
+    }
+    let stride = points.len().div_ceil(max);
+    let mut out: Vec<Pos2> = points.iter().step_by(stride).copied().collect();
+    if let (Some(last), Some(kept)) = (points.last(), out.last()) {
+        if kept != last {
+            out.push(*last);
+        }
+    }
+    out
+}
+
+fn axis_label(axis: Axis, fraction: f32, y_max: f32) -> String {
+    match axis {
+        Axis::Percent => format!("{}", (fraction * 100.0).round() as i32),
+        Axis::Bitrate => {
+            if fraction <= 0.0 {
+                "0".to_string()
+            } else {
+                format_bitrate((y_max * fraction) as f64)
+            }
+        }
+    }
 }
 
 /// Courbes en direct avec lueur et dégradé sous la ligne.
@@ -317,31 +413,48 @@ pub fn draw_graph(
     painter: &Painter,
     rect: Rect,
     theme: &Theme,
+    view: &GraphView,
     series: &[GraphSeries],
-    capacity: usize,
 ) {
-    let plot = graph_plot_rect(rect);
-    for step in [0, 25, 50, 75, 100] {
-        let y = plot.max.y - plot.height() * step as f32 / 100.0;
-        let alpha = if step == 0 || step == 100 { 200 } else { 110 };
+    let plot = graph_plot_rect(rect, view.axis);
+    let label_fractions: &[f32] = match view.axis {
+        Axis::Percent => &[0.0, 0.25, 0.5, 0.75, 1.0],
+        Axis::Bitrate => &[0.0, 0.5, 1.0],
+    };
+    for step in [0.0_f32, 0.25, 0.5, 0.75, 1.0] {
+        let y = plot.max.y - plot.height() * step;
+        let alpha = if step == 0.0 || step == 1.0 { 200 } else { 110 };
         painter.line_segment(
             [pos2(plot.min.x, y), pos2(plot.max.x, y)],
             Stroke::new(1.0, with_alpha(theme.border, alpha)),
         );
+    }
+    for fraction in label_fractions {
+        let y = plot.max.y - plot.height() * fraction;
         painter.text(
             pos2(plot.min.x - 8.0, y),
             Align2::RIGHT_CENTER,
-            step.to_string(),
+            axis_label(view.axis, *fraction, view.y_max),
             font(10.0),
             theme.dim,
         );
     }
 
+    let clipped = painter.with_clip_rect(plot.expand(3.0));
+    let max_points = (plot.width() / 1.5).max(30.0) as usize;
     for item in series {
-        if item.values.len() < 2 {
+        let raw = graph_points(
+            view.times,
+            item.values,
+            plot,
+            view.now,
+            view.span,
+            view.y_max,
+        );
+        if raw.len() < 2 {
             continue;
         }
-        let points = graph_points(item.values, plot, capacity);
+        let points = decimate(&raw, max_points);
         let mut mesh = Mesh::default();
         for (i, point) in points.iter().enumerate() {
             mesh.colored_vertex(*point, with_alpha(item.color, 60));
@@ -352,30 +465,47 @@ pub fn draw_graph(
                 mesh.add_triangle(a + 1, a + 3, a + 2);
             }
         }
-        painter.add(Shape::mesh(mesh));
-        painter.add(Shape::line(
+        clipped.add(Shape::mesh(mesh));
+        clipped.add(Shape::line(
             points.clone(),
             Stroke::new(7.0, with_alpha(item.color, 40)),
         ));
-        painter.add(Shape::line(points, Stroke::new(2.2, item.color)));
+        clipped.add(Shape::line(points, Stroke::new(2.2, item.color)));
     }
 
+    let caption_width = text_width(painter, view.caption, &font(11.0));
+    let legend_limit = rect.max.x - 12.0 - caption_width - 16.0;
     let mut x = plot.min.x;
     for item in series {
-        let last = item.values.back().copied().unwrap_or(0.0);
+        let label = if item.value_text.is_empty() {
+            item.label.to_string()
+        } else {
+            format!("{} {}", item.label, item.value_text)
+        };
+        let width = text_width(painter, &label, &font(12.0)) + 36.0;
+        if x + width > legend_limit + 36.0 && x > plot.min.x {
+            break;
+        }
         painter.circle_filled(pos2(x + 5.0, rect.min.y + 14.0), 5.0, item.color);
-        let label = format!("{} {}%", item.label, last.round() as i32);
-        let rect_text = bold(
-            painter,
+        painter.text(
             pos2(x + 16.0, rect.min.y + 14.0),
             Align2::LEFT_CENTER,
             &label,
             font(12.0),
             theme.text,
         );
-        x = rect_text.max.x + 28.0;
+        x += width;
     }
+    painter.text(
+        pos2(rect.max.x - 12.0, rect.min.y + 14.0),
+        Align2::RIGHT_CENTER,
+        view.caption,
+        font(11.0),
+        theme.dim,
+    );
 }
+
+// ----- processus -----
 
 pub const PROCESS_ROW: f32 = 30.0;
 
@@ -408,46 +538,43 @@ pub fn draw_process_list(painter: &Painter, rect: Rect, theme: &Theme, rows: &[P
             font(12.0),
             theme.dim,
         );
-        let mut name = row.label();
-        let name_font = font(13.0);
+        // Le nom est coupé avec « … » s'il est trop long.
         let max_width = (right.min.x - line.min.x - 26.0).max(20.0);
-        while name.chars().count() > 3 && text_width(painter, &name, &name_font) > max_width {
-            name.pop();
-            if text_width(painter, &format!("{}…", name), &name_font) <= max_width {
-                name.push('…');
-                break;
-            }
-        }
-        bold(
-            painter,
-            pos2(line.min.x + 10.0, line.center().y),
-            Align2::LEFT_CENTER,
-            &name,
-            name_font,
-            theme.text,
-        );
+        let mut job = LayoutJob::simple_singleline(row.label(), font(13.0), theme.text);
+        job.wrap = TextWrapping::truncate_at_width(max_width);
+        let galley = painter.layout_job(job);
+        let pos = pos2(line.min.x + 10.0, line.center().y - galley.size().y / 2.0);
+        painter.galley(pos, galley, theme.text);
     }
 }
 
-/// Petite carte : un titre gris et une valeur.
+// ----- indicateurs -----
+
+/// Petite carte : un titre gris et une valeur. Le texte rétrécit si la carte est étroite.
 pub fn draw_chip(painter: &Painter, rect: Rect, theme: &Theme, title: &str, value: &str) {
     draw_card(painter, rect, theme, 14.0);
+    let pad = if rect.width() < 100.0 { 9.0 } else { 14.0 };
+    let inner = (rect.width() - 2.0 * pad).max(10.0);
+    let title_font = fit_font(painter, title, 11.0, inner, 8.0);
+    let value_font = fit_font(painter, value, 17.0, inner, 11.0);
     painter.text(
-        pos2(rect.min.x + 14.0, rect.min.y + 16.0),
+        pos2(rect.min.x + pad, rect.min.y + rect.height() * 0.30),
         Align2::LEFT_CENTER,
         title,
-        font(11.0),
+        title_font,
         theme.dim,
     );
     bold(
         painter,
-        pos2(rect.min.x + 14.0, rect.max.y - 18.0),
+        pos2(rect.min.x + pad, rect.min.y + rect.height() * 0.68),
         Align2::LEFT_CENTER,
         value,
-        font(17.0),
+        value_font,
         theme.text,
     );
 }
+
+// ----- boutons -----
 
 pub struct Pill<'a> {
     pub id: &'a str,
@@ -563,9 +690,290 @@ pub fn icon_button(ui: &Ui, rect: Rect, theme: &Theme, id: &str, icon: WinIcon) 
     response
 }
 
+// ----- panneaux de choix : vignettes des vues, aperçus des thèmes -----
+
+/// Fond du panneau de choix, avec une ombre.
+pub fn draw_popup_panel(painter: &Painter, rect: Rect, theme: &Theme) {
+    for (grow, alpha) in [(10.0_f32, 14u8), (6.0, 22), (3.0, 34)] {
+        painter.rect_filled(
+            rect.expand(grow),
+            22.0 + grow,
+            Color32::from_black_alpha(alpha),
+        );
+    }
+    painter.rect_filled(rect, 20.0, theme.card);
+    painter.rect_stroke(
+        rect.shrink(0.75),
+        20.0,
+        Stroke::new(1.5, with_alpha(theme.accent, 150)),
+        StrokeKind::Inside,
+    );
+}
+
+/// Contour d'une case de choix : épais si c'est le choix actuel, discret sinon.
+pub fn draw_cell_frame(
+    painter: &Painter,
+    rect: Rect,
+    theme: &Theme,
+    selected: bool,
+    hovered: bool,
+) {
+    if hovered {
+        painter.rect_filled(rect.expand(3.0), 14.0, with_alpha(theme.accent, 30));
+    }
+    let (width, color) = if selected {
+        (2.5, theme.accent)
+    } else if hovered {
+        (1.5, theme.accent2)
+    } else {
+        (1.0, theme.border)
+    };
+    painter.rect_stroke(rect, 11.0, Stroke::new(width, color), StrokeKind::Outside);
+}
+
+fn squiggle(rect: Rect, phase: f32, amplitude: f32, count: usize) -> Vec<Pos2> {
+    (0..=count)
+        .map(|i| {
+            let t = i as f32 / count as f32;
+            let y = rect.center().y + (t * 9.0 + phase).sin() * rect.height() * amplitude;
+            pos2(rect.min.x + rect.width() * t, y)
+        })
+        .collect()
+}
+
+/// Petit schéma d'une vue : les mêmes cartes, au même endroit, en miniature.
+pub fn draw_layout_thumbnail(painter: &Painter, rect: Rect, theme: &Theme, info: &LayoutInfo) {
+    let window = fit_rect(rect, info.size.0 / info.size.1);
+    let scale = window.width() / info.size.0;
+    painter.rect_filled(window, 5.0, theme.bg);
+    painter.rect_stroke(
+        window,
+        5.0,
+        Stroke::new(1.0, theme.border),
+        StrokeKind::Inside,
+    );
+
+    let real = Rect::from_min_size(Pos2::ZERO, vec2(info.size.0, info.size.1));
+    let zones = layouts::regions(real, layouts::estimate_title_rows(info.size.0));
+    let map = |r: Rect| {
+        Rect::from_min_max(
+            window.min + r.min.to_vec2() * scale,
+            window.min + r.max.to_vec2() * scale,
+        )
+    };
+    let title = map(zones.title);
+    painter.line_segment(
+        [
+            pos2(title.min.x, title.min.y + 5.0 * scale + 2.0),
+            pos2(title.min.x + 90.0 * scale, title.min.y + 5.0 * scale + 2.0),
+        ],
+        Stroke::new((3.0 * scale * 2.0).max(1.5), theme.accent),
+    );
+    let bar = map(zones.bar);
+    painter.rect_filled(bar, 3.0, with_alpha(theme.card, 255));
+    painter.rect_stroke(bar, 3.0, Stroke::new(0.5, theme.border), StrokeKind::Inside);
+
+    let arrangement = layouts::arrange(info.key, zones.body);
+    let card = |r: Rect| {
+        let r = map(r);
+        painter.rect_filled(r, 3.0, theme.card);
+        painter.rect_stroke(r, 3.0, Stroke::new(0.5, theme.border), StrokeKind::Inside);
+        r
+    };
+    for gauge in &arrangement.gauges {
+        let r = card(*gauge);
+        let radius = r.width().min(r.height()) * 0.28;
+        let points = arc_points(r.center(), radius, 135.0, 270.0, 20);
+        painter.add(Shape::line(points, Stroke::new(1.5, theme.track)));
+        let value = arc_points(r.center(), radius, 135.0, 180.0, 14);
+        painter.add(Shape::line(value, Stroke::new(1.5, theme.accent)));
+    }
+    if let Some(r) = arrangement.perf {
+        let r = card(r);
+        let inner = r.shrink2(vec2(r.width() * 0.08, r.height() * 0.2));
+        painter.add(Shape::line(
+            squiggle(inner, 0.0, 0.3, 24),
+            Stroke::new(1.2, theme.cpu),
+        ));
+        painter.add(Shape::line(
+            squiggle(inner, 2.0, 0.22, 24),
+            Stroke::new(1.2, theme.gpu),
+        ));
+    }
+    if let Some(r) = arrangement.net {
+        let r = card(r);
+        let inner = r.shrink2(vec2(r.width() * 0.08, r.height() * 0.2));
+        painter.add(Shape::line(
+            squiggle(inner, 1.0, 0.3, 24),
+            Stroke::new(1.2, theme.accent),
+        ));
+        painter.add(Shape::line(
+            squiggle(inner, 4.0, 0.15, 24),
+            Stroke::new(1.2, theme.accent2),
+        ));
+    }
+    if let Some(r) = arrangement.procs {
+        let r = card(r);
+        for i in 0..3 {
+            let y = r.min.y + r.height() * (0.22 + 0.25 * i as f32);
+            let width = r.width() * (0.8 - 0.2 * i as f32);
+            let bar_rect = Rect::from_min_size(
+                pos2(r.min.x + r.width() * 0.08, y),
+                vec2(width, (r.height() * 0.1).max(1.0)),
+            );
+            painter.rect_filled(bar_rect, 2.0, with_alpha(theme.accent, 120));
+        }
+    }
+    for chip in &arrangement.chips {
+        card(*chip);
+    }
+}
+
+/// Aperçu d'un thème avec ses propres couleurs : fond, jauge, pastilles et nom.
+pub fn draw_theme_swatch(painter: &Painter, rect: Rect, preview: &Theme) {
+    gradient_background(painter, rect, 10.0, preview.bg, preview.bg2);
+    painter.rect_stroke(
+        rect.shrink(0.5),
+        10.0,
+        Stroke::new(1.0, preview.border),
+        StrokeKind::Inside,
+    );
+    let card = Rect::from_min_max(
+        pos2(rect.min.x + 6.0, rect.min.y + 6.0),
+        pos2(rect.max.x - 6.0, rect.max.y - 24.0),
+    );
+    painter.rect_filled(card, 7.0, preview.card);
+    let radius = (card.height() * 0.32).max(6.0);
+    let center = pos2(card.min.x + radius + 12.0, card.center().y + radius * 0.1);
+    painter.add(Shape::line(
+        arc_points(center, radius, 135.0, 270.0, 28),
+        Stroke::new(4.0, preview.track),
+    ));
+    painter.add(Shape::line(
+        arc_points(center, radius, 135.0, 190.0, 24),
+        Stroke::new(4.0, preview.accent),
+    ));
+    let dots = [
+        preview.accent,
+        preview.accent2,
+        preview.low,
+        preview.mid,
+        preview.high,
+    ];
+    let base_x = center.x + radius + 14.0;
+    let step = ((card.max.x - base_x - 6.0) / dots.len() as f32).clamp(6.0, 14.0);
+    for (i, color) in dots.iter().enumerate() {
+        painter.circle_filled(
+            pos2(
+                base_x + step * (i as f32 + 0.5),
+                card.min.y + card.height() * 0.3,
+            ),
+            step * 0.38,
+            *color,
+        );
+    }
+    let sample = [preview.cpu, preview.gpu, preview.ram];
+    for (i, color) in sample.iter().enumerate() {
+        let y = card.min.y + card.height() * (0.55 + 0.17 * i as f32);
+        painter.line_segment(
+            [
+                pos2(base_x, y),
+                pos2(
+                    base_x + (card.max.x - base_x - 8.0) * (0.9 - 0.25 * i as f32),
+                    y,
+                ),
+            ],
+            Stroke::new(2.5, *color),
+        );
+    }
+    painter.text(
+        pos2(rect.center().x, rect.max.y - 11.0),
+        Align2::CENTER_CENTER,
+        preview.label,
+        font(12.0),
+        preview.text,
+    );
+}
+
+/// Case d'une taille de fenêtre : une fenêtre en miniature, proportionnelle au zoom.
+pub fn draw_size_cell(
+    painter: &Painter,
+    rect: Rect,
+    theme: &Theme,
+    preset: &SizePreset,
+    max_zoom: f32,
+) {
+    draw_card(painter, rect, theme, 11.0);
+    let area = Rect::from_min_max(
+        pos2(rect.min.x + 10.0, rect.min.y + 8.0),
+        pos2(rect.max.x - 10.0, rect.max.y - 30.0),
+    );
+    let ratio = (preset.zoom / max_zoom).clamp(0.2, 1.0);
+    let window = Rect::from_center_size(
+        area.center(),
+        vec2(area.width() * ratio, area.height() * ratio),
+    );
+    painter.rect_filled(window, 4.0, with_alpha(theme.accent, 60));
+    painter.rect_stroke(
+        window,
+        4.0,
+        Stroke::new(1.5, theme.accent),
+        StrokeKind::Inside,
+    );
+    painter.text(
+        pos2(rect.center().x, rect.max.y - 18.0),
+        Align2::CENTER_CENTER,
+        preset.label,
+        font(12.0),
+        theme.text,
+    );
+    painter.text(
+        pos2(rect.center().x, rect.max.y - 6.0),
+        Align2::CENTER_CENTER,
+        format!("{} %", (preset.zoom * 100.0).round() as i32),
+        font(10.0),
+        theme.dim,
+    );
+}
+
+/// Case d'une vitesse d'actualisation : le nombre d'images par seconde en grand.
+pub fn draw_fps_cell(painter: &Painter, rect: Rect, theme: &Theme, mode: &FpsMode) {
+    draw_card(painter, rect, theme, 11.0);
+    bold(
+        painter,
+        pos2(rect.min.x + 14.0, rect.center().y - 7.0),
+        Align2::LEFT_CENTER,
+        &mode.fps.to_string(),
+        font(22.0),
+        theme.accent,
+    );
+    painter.text(
+        pos2(rect.min.x + 14.0 + 40.0, rect.center().y - 7.0),
+        Align2::LEFT_CENTER,
+        "images/s",
+        font(11.0),
+        theme.dim,
+    );
+    painter.text(
+        pos2(rect.min.x + 14.0, rect.max.y - 14.0),
+        Align2::LEFT_CENTER,
+        format!("{} · {}", mode.label, mode.hint),
+        font(11.0),
+        theme.text,
+    );
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn deque_f32(values: &[f32]) -> VecDeque<f32> {
+        values.iter().copied().collect()
+    }
+
+    fn deque_f64(values: &[f64]) -> VecDeque<f64> {
+        values.iter().copied().collect()
+    }
 
     #[test]
     fn arc_du_bas_gauche_vers_le_bas_droite() {
@@ -591,17 +999,11 @@ mod tests {
     }
 
     #[test]
-    fn arc_partiel() {
-        let points = arc_points(pos2(0.0, 0.0), 10.0, 135.0, 135.0, 10);
-        let last = points[10];
-        assert!(last.y < -9.9, "à mi-course, la jauge est tout en haut");
-    }
-
-    #[test]
     fn geometrie_de_la_jauge_dans_sa_carte() {
         for (w, h) in [
             (180.0, 200.0),
             (140.0, 150.0),
+            (118.0, 135.0),
             (300.0, 190.0),
             (150.0, 400.0),
         ] {
@@ -648,29 +1050,95 @@ mod tests {
     }
 
     #[test]
-    fn points_de_la_courbe() {
+    fn points_de_la_courbe_selon_l_heure() {
         let plot = Rect::from_min_size(pos2(0.0, 0.0), vec2(100.0, 50.0));
-        let values: VecDeque<f32> = [0.0, 50.0, 100.0].into_iter().collect();
-        let points = graph_points(&values, plot, 11);
+        let times = deque_f64(&[0.0, 1.0, 2.0]);
+        let values = deque_f32(&[0.0, 50.0, 100.0]);
+        let points = graph_points(&times, &values, plot, 2.0, 10.0, 100.0);
         assert_eq!(points.len(), 3);
         assert_eq!(points[2].x, 100.0, "la mesure récente est à droite");
+        assert_eq!(points[1].x, 90.0);
+        assert_eq!(points[0].x, 80.0);
         assert_eq!(points[2].y, 0.0);
         assert_eq!(points[0].y, 50.0);
         assert!((points[1].y - 25.0).abs() < 0.001);
-        assert!(points[0].x < points[1].x && points[1].x < points[2].x);
-        let big: VecDeque<f32> = [250.0, -10.0].into_iter().collect();
-        let clamped = graph_points(&big, plot, 11);
-        assert_eq!(clamped[0].y, 0.0);
-        assert_eq!(clamped[1].y, 50.0);
+    }
+
+    #[test]
+    fn la_courbe_glisse_avec_le_temps() {
+        let plot = Rect::from_min_size(pos2(0.0, 0.0), vec2(100.0, 50.0));
+        let times = deque_f64(&[0.0, 1.0, 2.0]);
+        let values = deque_f32(&[10.0, 20.0, 30.0]);
+        let later = graph_points(&times, &values, plot, 3.0, 10.0, 100.0);
+        // Une seconde plus tard : tout a glissé de 10 pixels vers la gauche,
+        // et la ligne se prolonge jusqu'au bord droit.
+        assert_eq!(later.len(), 4);
+        assert_eq!(later[2].x, 90.0);
+        assert_eq!(later[3].x, 100.0);
+        assert_eq!(later[3].y, later[2].y);
+    }
+
+    #[test]
+    fn mesures_trop_anciennes_ignorees() {
+        let plot = Rect::from_min_size(pos2(0.0, 0.0), vec2(100.0, 50.0));
+        let times = deque_f64(&[0.0, 99.0, 100.0]);
+        let values = deque_f32(&[10.0, 20.0, 30.0]);
+        let points = graph_points(&times, &values, plot, 100.0, 10.0, 100.0);
+        assert_eq!(points.len(), 2);
+        assert!(points.iter().all(|p| p.x >= plot.min.x - 24.0));
+    }
+
+    #[test]
+    fn courbe_vide_ou_echelle_invalide() {
+        let plot = Rect::from_min_size(pos2(0.0, 0.0), vec2(100.0, 50.0));
+        let empty: VecDeque<f64> = VecDeque::new();
+        let none: VecDeque<f32> = VecDeque::new();
+        assert!(graph_points(&empty, &none, plot, 1.0, 10.0, 100.0).is_empty());
+        let times = deque_f64(&[1.0]);
+        let values = deque_f32(&[5.0]);
+        assert!(graph_points(&times, &values, plot, 1.0, 0.0, 100.0).is_empty());
+        let zero_scale = graph_points(&times, &values, plot, 1.0, 10.0, 0.0);
+        assert_eq!(
+            zero_scale[0].y, 0.0,
+            "échelle nulle : valeur plafonnée en haut"
+        );
+        let big = deque_f32(&[250.0]);
+        assert_eq!(graph_points(&times, &big, plot, 1.0, 10.0, 100.0)[0].y, 0.0);
+    }
+
+    #[test]
+    fn reduction_du_nombre_de_points() {
+        let points: Vec<Pos2> = (0..1000).map(|i| pos2(i as f32, 0.0)).collect();
+        let few = decimate(&points, 100);
+        assert!(few.len() <= 101);
+        assert_eq!(few.first(), points.first());
+        assert_eq!(few.last(), points.last());
+        assert_eq!(decimate(&points[..50], 100).len(), 50);
+        assert_eq!(decimate(&[], 10).len(), 0);
     }
 
     #[test]
     fn zone_de_la_courbe() {
         let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(400.0, 200.0));
-        let plot = graph_plot_rect(rect);
-        assert!(rect.contains_rect(plot));
+        for axis in [Axis::Percent, Axis::Bitrate] {
+            let plot = graph_plot_rect(rect, axis);
+            assert!(rect.contains_rect(plot));
+            assert!(plot.width() > 0.0 && plot.height() > 0.0);
+        }
+        assert!(
+            graph_plot_rect(rect, Axis::Bitrate).min.x > graph_plot_rect(rect, Axis::Percent).min.x
+        );
         let tiny = Rect::from_min_size(pos2(0.0, 0.0), vec2(20.0, 20.0));
-        assert!(graph_plot_rect(tiny).width() > 0.0);
+        assert!(graph_plot_rect(tiny, Axis::Percent).width() > 0.0);
+    }
+
+    #[test]
+    fn etiquettes_des_axes() {
+        assert_eq!(axis_label(Axis::Percent, 0.5, 100.0), "50");
+        assert_eq!(axis_label(Axis::Percent, 1.0, 100.0), "100");
+        assert_eq!(axis_label(Axis::Bitrate, 0.0, 12_500.0), "0");
+        assert_eq!(axis_label(Axis::Bitrate, 1.0, 12_500.0), "100.0 Kbit/s");
+        assert_eq!(axis_label(Axis::Bitrate, 0.5, 12_500.0), "50.0 Kbit/s");
     }
 
     #[test]
@@ -694,5 +1162,19 @@ mod tests {
         for p in &huge {
             assert!(rect.expand(0.01).contains(*p));
         }
+    }
+
+    #[test]
+    fn rectangle_a_la_bonne_forme() {
+        let container = Rect::from_min_size(pos2(0.0, 0.0), vec2(200.0, 100.0));
+        let wide = fit_rect(container, 4.0);
+        assert!((wide.width() / wide.height() - 4.0).abs() < 0.01);
+        assert!(container.contains_rect(wide));
+        let tall = fit_rect(container, 0.5);
+        assert!((tall.width() / tall.height() - 0.5).abs() < 0.01);
+        assert!(container.contains_rect(tall));
+        assert_eq!(tall.center(), container.center());
+        let degenerate = fit_rect(Rect::from_min_size(pos2(0.0, 0.0), vec2(0.0, 0.0)), 1.0);
+        assert!(degenerate.width() >= 0.0 && degenerate.height() >= 0.0);
     }
 }

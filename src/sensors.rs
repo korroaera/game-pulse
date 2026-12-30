@@ -59,8 +59,11 @@ pub struct Sample {
     pub ram_total_gb: f32,
     pub disk_read_bps: f64,
     pub disk_write_bps: f64,
+    /// Débit de la carte réseau principale, en octets par seconde.
     pub net_down_bps: f64,
     pub net_up_bps: f64,
+    /// Nom de la carte réseau principale (ex. « Ethernet »).
+    pub net_name: Option<String>,
     pub gpu: Option<GpuInfo>,
     /// `None` = le classement n'a pas été recalculé à ce tour.
     pub top: Option<Vec<ProcInfo>>,
@@ -92,6 +95,46 @@ pub fn clean_name(name: &str) -> String {
     } else {
         name
     }
+}
+
+/// Une carte réseau virtuelle (VPN, machine virtuelle, boucle locale...) n'est pas la carte principale.
+pub fn is_virtual_adapter(name: &str) -> bool {
+    let lower = name.to_lowercase();
+    [
+        "loopback",
+        "pseudo",
+        "vethernet",
+        "vmware",
+        "virtualbox",
+        "vbox",
+        "hyper-v",
+        "bluetooth",
+        "isatap",
+        "teredo",
+        "wsl",
+        "docker",
+        "tap-",
+        "tailscale",
+        "npcap",
+    ]
+    .iter()
+    .any(|word| lower.contains(word))
+}
+
+/// Choisit la carte réseau principale : la plus utilisée depuis le démarrage,
+/// en ignorant les cartes virtuelles (sauf s'il n'y en a pas d'autre).
+///
+/// `candidates` : (nom, total d'octets reçus + envoyés). Renvoie l'index choisi.
+pub fn pick_primary(candidates: &[(String, u64)]) -> Option<usize> {
+    let best = |only_real: bool| {
+        candidates
+            .iter()
+            .enumerate()
+            .filter(|(_, (name, _))| !only_real || !is_virtual_adapter(name))
+            .max_by(|a, b| a.1.1.cmp(&b.1.1).then(b.1.0.cmp(&a.1.0)))
+            .map(|(index, _)| index)
+    };
+    best(true).or_else(|| best(false))
 }
 
 /// Regroupe les processus du même nom (ex. 12 fois chrome) et garde les plus gourmands.
@@ -155,6 +198,7 @@ pub fn diagnose(sample: &Sample) -> Vec<String> {
     notes
 }
 
+/// Débit de disque : octets par seconde.
 pub fn format_rate(bytes_per_s: f64) -> String {
     const UNITS: [&str; 4] = ["o/s", "Ko/s", "Mo/s", "Go/s"];
     let mut value = bytes_per_s.max(0.0);
@@ -169,6 +213,23 @@ pub fn format_rate(bytes_per_s: f64) -> String {
         value /= 1024.0;
     }
     "0 o/s".to_string()
+}
+
+/// Débit réseau en bits par seconde, comme le Gestionnaire des tâches (Kbit/s, Mbit/s...).
+pub fn format_bitrate(bytes_per_s: f64) -> String {
+    const UNITS: [&str; 4] = ["bit/s", "Kbit/s", "Mbit/s", "Gbit/s"];
+    let mut value = (bytes_per_s * 8.0).max(0.0);
+    for (index, unit) in UNITS.iter().enumerate() {
+        if value < 1000.0 || index == UNITS.len() - 1 {
+            return if index == 0 {
+                format!("{:.0} {}", value, unit)
+            } else {
+                format!("{:.1} {}", value, unit)
+            };
+        }
+        value /= 1000.0;
+    }
+    "0 bit/s".to_string()
 }
 
 /// 850 -> "850 Mo", 1536 -> "1.5 Go".
@@ -270,12 +331,29 @@ impl FastCollector {
             .map(|cpu| cpu.frequency() as f32 / 1000.0)
             .filter(|ghz| *ghz > 0.0);
 
-        let mut down = 0u64;
-        let mut up = 0u64;
-        for data in self.networks.values() {
-            down += data.received();
-            up += data.transmitted();
+        // Carte réseau principale : ses débits et son nom.
+        let mut adapters: Vec<(String, u64, u64, u64)> = Vec::new();
+        for (name, data) in self.networks.iter() {
+            adapters.push((
+                name.to_string_lossy().to_string(),
+                data.received(),
+                data.transmitted(),
+                data.total_received()
+                    .saturating_add(data.total_transmitted()),
+            ));
         }
+        let candidates: Vec<(String, u64)> = adapters
+            .iter()
+            .map(|(n, _, _, t)| (n.clone(), *t))
+            .collect();
+        let (net_name, down, up) = match pick_primary(&candidates) {
+            Some(index) => (
+                Some(adapters[index].0.clone()),
+                adapters[index].1,
+                adapters[index].2,
+            ),
+            None => (None, 0, 0),
+        };
 
         Sample {
             timestamp: now_unix(),
@@ -286,6 +364,7 @@ impl FastCollector {
             ram_total_gb: total as f32 / 1_073_741_824.0,
             net_down_bps: per_second(down, seconds),
             net_up_bps: per_second(up, seconds),
+            net_name,
             ..Sample::default()
         }
     }
@@ -436,6 +515,35 @@ mod tests {
     }
 
     #[test]
+    fn cartes_virtuelles() {
+        assert!(is_virtual_adapter("Loopback Pseudo-Interface 1"));
+        assert!(is_virtual_adapter("vEthernet (WSL)"));
+        assert!(is_virtual_adapter("VMware Network Adapter VMnet8"));
+        assert!(!is_virtual_adapter("Ethernet"));
+        assert!(!is_virtual_adapter("Wi-Fi"));
+    }
+
+    #[test]
+    fn carte_reseau_principale() {
+        let list = vec![
+            ("Loopback Pseudo-Interface 1".to_string(), 9_000_000u64),
+            ("vEthernet (Default Switch)".to_string(), 8_000_000),
+            ("Ethernet".to_string(), 5_000),
+            ("Wi-Fi".to_string(), 1_000),
+        ];
+        assert_eq!(pick_primary(&list), Some(2));
+        let only_virtual = vec![
+            ("Loopback Pseudo-Interface 1".to_string(), 10u64),
+            ("vEthernet (WSL)".to_string(), 20),
+        ];
+        assert_eq!(pick_primary(&only_virtual), Some(1));
+        assert_eq!(pick_primary(&[]), None);
+        // À égalité, le choix est stable (ordre alphabétique).
+        let tie = vec![("B".to_string(), 0u64), ("A".to_string(), 0)];
+        assert_eq!(pick_primary(&tie), Some(1));
+    }
+
+    #[test]
     fn vram_en_pourcentage() {
         assert_eq!(gpu().vram_pct().map(|v| v.round()), Some(37.0));
         assert_eq!(GpuInfo::default().vram_pct(), None);
@@ -499,6 +607,16 @@ mod tests {
         assert_eq!(short_gpu_name("NVIDIA GeForce GTX 1070"), "GTX 1070");
         assert_eq!(short_gpu_name("Radeon X"), "Radeon X");
         assert_eq!(short_gpu_name(""), "");
+    }
+
+    #[test]
+    fn debit_en_bits() {
+        assert_eq!(format_bitrate(0.0), "0 bit/s");
+        assert_eq!(format_bitrate(2000.0), "16.0 Kbit/s");
+        assert_eq!(format_bitrate(6000.0), "48.0 Kbit/s");
+        assert_eq!(format_bitrate(125_000.0), "1.0 Mbit/s");
+        assert_eq!(format_bitrate(125_000_000.0), "1.0 Gbit/s");
+        assert_eq!(format_bitrate(-5.0), "0 bit/s");
     }
 
     #[test]

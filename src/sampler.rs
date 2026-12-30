@@ -1,8 +1,8 @@
 //! Mesure en arrière-plan, sans jamais bloquer la fenêtre.
 //!
 //! Trois tâches indépendantes :
-//! - mesures rapides (processeur, mémoire, réseau) : 2 fois par seconde ;
-//! - carte graphique (NVML) : 4 fois par seconde ;
+//! - mesures rapides (processeur, mémoire, réseau) : 6 fois par seconde ;
+//! - carte graphique (NVML) : 6 fois par seconde ;
 //! - classement des processus (plus lourd) : toutes les 1,5 seconde.
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 use crate::sensors::Sample;
 use crate::sensors::{FastCollector, GpuInfo, GpuReader, ProcSnapshot, ProcessCollector};
 
-pub const REFRESH: Duration = Duration::from_millis(500);
+pub const REFRESH: Duration = Duration::from_millis(250);
 pub const HISTORY_SECONDS: usize = 120;
 
 /// Nombre de mesures gardées pour les courbes (2 minutes).
@@ -60,7 +60,7 @@ impl Sampler {
                     if let Ok(mut slot) = latest.lock() {
                         *slot = info;
                     }
-                    sleep_unless_stopped(&stop, Duration::from_millis(250));
+                    sleep_unless_stopped(&stop, Duration::from_millis(150));
                 }
             });
         }
@@ -130,7 +130,7 @@ mod tests {
 
     #[test]
     fn taille_de_l_historique() {
-        assert_eq!(history_len(), 240);
+        assert_eq!(history_len(), 480);
     }
 
     #[test]
