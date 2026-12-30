@@ -36,8 +36,8 @@ const CHIP_TITLES: [&str; 7] = [
     "VENTILATEUR",
     "FRÉQ. CPU",
     "DISQUE",
-    "RÉSEAU ↓",
-    "RÉSEAU ↑",
+    "NET REÇU",
+    "NET ENVOI",
 ];
 const OVERLAY_SIZE: [f32; 2] = [210.0, 150.0];
 const BUTTON_GAP: f32 = 8.0;
@@ -111,6 +111,10 @@ pub struct GamePulse {
     /// Valeurs affichées des 5 jauges (elles glissent vers la vraie valeur).
     shown: [f32; 5],
     moving: bool,
+    /// Zoom pour lequel la fenêtre de l'overlay a été dimensionnée.
+    overlay_zoom: f32,
+    /// Images restantes pendant lesquelles on renvoie la taille à l'overlay après un changement de zoom.
+    overlay_fix: u8,
     last_frame: Instant,
     /// Haut du graphique réseau, en octets par seconde.
     net_scale: f32,
@@ -160,6 +164,8 @@ impl GamePulse {
             started: Instant::now(),
             shown: [0.0; 5],
             moving: false,
+            overlay_zoom: 0.0,
+            overlay_fix: 0,
             last_frame: Instant::now(),
             net_scale: display::net_axis_max(0.0) as f32,
             popup: None,
@@ -525,11 +531,7 @@ impl GamePulse {
                     .unwrap_or_else(|| "N/A".to_string()),
                 vram.map(|v| load_color(v, theme)).unwrap_or(theme.dim),
             ),
-            (
-                "NET",
-                format!("↓ {}", format_bitrate(sample.net_down_bps)),
-                theme.accent,
-            ),
+            ("NET", format_bitrate(sample.net_down_bps), theme.accent),
         ]
     }
 
@@ -1120,6 +1122,21 @@ impl GamePulse {
         let theme = self.theme;
         let zoom = self.zoom;
         let rows = self.overlay_rows();
+        // Quand la taille de l'interface change, la fenêtre de l'overlay doit suivre.
+        // La taille est donnée en points egui (zoom inclus) : on la renvoie quelques images de suite,
+        // le temps que le nouveau zoom soit pris en compte.
+        if (self.overlay_zoom - zoom).abs() > 0.001 {
+            self.overlay_zoom = zoom;
+            self.overlay_fix = 4;
+        }
+        if self.overlay_fix > 0 {
+            self.overlay_fix -= 1;
+            ctx.send_viewport_cmd_to(
+                ViewportId::from_hash_of("game_pulse_overlay"),
+                ViewportCommand::InnerSize(egui::vec2(OVERLAY_SIZE[0], OVERLAY_SIZE[1])),
+            );
+            ctx.request_repaint();
+        }
         if self.overlay_start.is_none() {
             self.overlay_start = match self.settings.overlay_pos {
                 Some(p) if valid_position(p) && self.on_screen(p) => {

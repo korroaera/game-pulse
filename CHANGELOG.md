@@ -1,5 +1,11 @@
 # Historique des versions
 
+## v1.1.3
+
+**Corrections**
+- **Overlay** : quand on change la taille de l'interface avec l'overlay ouvert, le cadre suit maintenant la taille du texte (avant, le texte grossissait mais pas le cadre).
+- **Carré vide** : les flèches ↓ et ↑ n'existent pas dans la police et s'affichaient comme un carré. Elles sont remplacées par du texte (« NET REÇU », « NET ENVOI »), et l'overlay affiche le débit sans flèche.
+
 ## v1.1.2
 
 **Corrections**
