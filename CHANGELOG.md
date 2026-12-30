@@ -1,5 +1,19 @@
 # Historique des versions
 
+## v1.3.0
+
+**Nouveautés**
+- **Contrôle du ventilateur de la carte graphique** (page **Ventilateurs** du menu à trois traits) : curseur de vitesse, bouton **APPLIQUER** et bouton **AUTOMATIQUE**. Seul le ventilateur de la carte NVIDIA est concerné.
+- **Protections** :
+  - une vitesse trop basse pour la température du moment (zone rouge du curseur) est refusée : le ventilateur repasse tout de suite en automatique et un message « SURCHAUFFE » s'affiche. Il n'est pas possible de forcer ;
+  - si la carte chauffe pendant un réglage manuel, le retour en automatique est immédiat ;
+  - à partir de 85 °C, le réglage manuel est bloqué jusqu'à ce que la carte soit redescendue sous 80 °C ;
+  - si Game Pulse se ferme ou plante, le ventilateur repasse en automatique ; un petit processus de garde fait la même chose si le programme est tué ;
+  - si le retour en automatique est refusé par le pilote, le ventilateur est mis à 100 %.
+- Le réglage demande les **droits administrateur** (Windows le impose) : un bouton relance Game Pulse en administrateur, sur la page Ventilateurs.
+
+**Corrections**
+- Les contours noirs autour de la fenêtre et de l'overlay (aux coins arrondis) sont supprimés.
 ## v1.2.1
 
 **Nouveautés**

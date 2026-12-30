@@ -21,13 +21,14 @@ Il répond à la question : **« qu'est-ce qui fait ramer mon jeu ? »**
 7. [Taille de la fenêtre et fluidité](#taille-de-la-fenêtre-et-fluidité)
 8. [Réseau](#réseau)
 9. [Enregistrer une session (REC)](#enregistrer-une-session-rec)
-10. [Overlay](#overlay)
-11. [Réglages sauvegardés](#réglages-sauvegardés)
-12. [Vie privée](#vie-privée)
-13. [Limites connues](#limites-connues)
-14. [Compiler le programme soi-même](#compiler-le-programme-soi-même)
-15. [Organisation du code](#organisation-du-code)
-16. [Historique et licence](#historique-et-licence)
+10. [Ventilateur de la carte graphique](#ventilateur-de-la-carte-graphique)
+11. [Overlay](#overlay)
+12. [Réglages sauvegardés](#réglages-sauvegardés)
+13. [Vie privée](#vie-privée)
+14. [Limites connues](#limites-connues)
+15. [Compiler le programme soi-même](#compiler-le-programme-soi-même)
+16. [Organisation du code](#organisation-du-code)
+17. [Historique et licence](#historique-et-licence)
 
 ## Installation et lancement
 
@@ -79,7 +80,7 @@ Les mesures sont prises **4 fois par seconde**. La carte graphique et le classem
 | **ÉPINGLER** | Garde la fenêtre principale au premier plan, au-dessus des autres. |
 | **OVERLAY** | Affiche ou cache le petit affichage transparent qui reste au-dessus du jeu. |
 | **REC** | Démarre ou arrête l'enregistrement d'une session dans un fichier CSV. |
-| **Trois traits** (à gauche du logo) | Ouvre le menu des pages : **Tableau de bord** (l'affichage habituel) et **Ventilateurs** (page vide pour l'instant, le contrôle viendra plus tard). |
+| **Trois traits** (à gauche du logo) | Ouvre le menu des pages : **Tableau de bord** (l'affichage habituel) et **Ventilateurs** (contrôle du ventilateur de la carte graphique, voir plus bas). |
 | **—** et **✕** | Réduire et fermer. |
 | **SESSIONS** (en bas) | Ouvre le dossier des enregistrements. |
 
@@ -160,6 +161,33 @@ Le graphique réseau reprend le principe de l'onglet Ethernet du Gestionnaire de
 Le bouton **REC** écrit une ligne par seconde dans `Documents\GamePulse\session_AAAAMMJJ_HHMMSS.csv`. À l'arrêt, un résumé s'affiche en bas (durée, charge moyenne du processeur et de la carte graphique, température maximale).
 
 Colonnes du fichier : `heure`, `cpu_pct`, `ram_pct`, `gpu_pct`, `gpu_temp_c`, `vram_mo`, `gpu_watts`, `gpu_mhz`, `ventilo_pct`, `disque_lecture_mo_s`, `disque_ecriture_mo_s`, `reseau_recu_ko_s`, `reseau_envoye_ko_s`. Le séparateur est la virgule et les décimales sont des points, donc le fichier s'ouvre dans Excel, LibreOffice ou n'importe quel outil de données.
+
+## Ventilateur de la carte graphique
+
+La page **Ventilateurs** du menu (bouton à trois traits) permet de régler la vitesse du ventilateur de la **carte graphique NVIDIA** (pas ceux de la carte mère ni des autres composants).
+
+- Windows impose les **droits administrateur** pour ce réglage : un bouton **Relancer en administrateur** apparaît, Windows te demande de confirmer.
+- Règle la vitesse avec le curseur, puis clique sur **APPLIQUER**. **AUTOMATIQUE** rend le contrôle à la carte.
+- La zone **rouge** du curseur est interdite à la température du moment.
+
+**Protections (impossibles à contourner)**
+- Vitesse trop basse pour la température : refusée, le ventilateur repasse tout de suite en automatique et un message **SURCHAUFFE** s'affiche.
+- La carte chauffe pendant un réglage manuel : retour immédiat en automatique.
+- À partir de **85 °C** : réglage manuel bloqué, jusqu'à ce que la carte soit redescendue sous 80 °C.
+- Game Pulse se ferme ou plante : le ventilateur repasse en automatique. Un petit processus de garde fait la même chose si le programme est tué.
+- Si le pilote refuse le retour en automatique, le ventilateur est mis à 100 %.
+
+| Température de la carte | Vitesse minimale |
+|---|---|
+| moins de 50 °C | aucune |
+| 50 à 59 °C | 25 % |
+| 60 à 69 °C | 40 % |
+| 70 à 74 °C | 55 % |
+| 75 à 79 °C | 70 % |
+| 80 à 84 °C | 85 % |
+| 85 °C et plus | 100 % (manuel bloqué) |
+
+Selon la carte et le pilote, le réglage peut être refusé : Game Pulse l'indique alors par un message.
 
 ## Overlay
 

@@ -2,6 +2,7 @@
 
 pub mod app;
 pub mod display;
+pub mod fans;
 pub mod history;
 pub mod instance;
 pub mod layouts;

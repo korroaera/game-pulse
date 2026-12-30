@@ -11,6 +11,7 @@ use eframe::egui::{
 };
 
 use crate::display::{self, FPS_MODES, SIZES};
+use crate::fans::{self, FanController, FanMode, NvmlFans};
 use crate::history::{self, CsvRecorder, History, Series};
 use crate::layouts::{self, Arrangement, LAYOUTS, LayoutInfo, SectionSpec, TitlePlan};
 use crate::sampler::{self, HISTORY_SECONDS, Sampler};
@@ -43,9 +44,13 @@ const OVERLAY_SIZE: [f32; 2] = [210.0, 150.0];
 const BUTTON_GAP: f32 = 8.0;
 /// Place réservée à gauche du logo pour le bouton du menu (trois traits).
 const MENU_SPACE: f32 = 38.0;
+/// Taille minimale de la fenêtre sur la page Ventilateurs (en points, avant zoom).
+const FANS_MIN_SIZE: (f32, f32) = (640.0, 640.0);
 const LOGO_TEXT: &str = "GAME PULSE";
 
 static SELFTEST_OK: AtomicBool = AtomicBool::new(false);
+/// Démarrer directement sur la page Ventilateurs (après une relance en administrateur).
+static START_ON_FANS: AtomicBool = AtomicBool::new(false);
 
 /// Ce qui est affiché, calculé à partir de la dernière mesure.
 struct View {
@@ -104,6 +109,14 @@ enum Choice {
     Fps(&'static str),
 }
 
+/// Ce que l'utilisateur a demandé sur la page Ventilateurs.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum FanAction {
+    Apply,
+    Auto,
+    Restart,
+}
+
 struct SelfTest {
     report: PathBuf,
 }
@@ -152,6 +165,17 @@ pub struct GamePulse {
     page: Page,
     /// Le menu de gauche est ouvert.
     menu_open: bool,
+    /// Contrôle du ventilateur de la carte graphique (None : pas de carte NVIDIA avec ventilateur).
+    fans: Option<FanController<NvmlFans>>,
+    /// Vitesse choisie sur le curseur, en pourcentage.
+    fan_target: u32,
+    /// Processus de garde, lancé pendant un réglage manuel.
+    fan_guard: Option<std::process::Child>,
+    fan_tick: Instant,
+    /// Message d'information de la page Ventilateurs.
+    fan_note: String,
+    /// Le programme tourne avec les droits administrateur.
+    elevated: bool,
 }
 
 impl GamePulse {
@@ -201,8 +225,18 @@ impl GamePulse {
             resize_wait: 0,
             unmaximize_tries: 0,
             was_maximized: false,
-            page: Page::Dashboard,
+            page: if START_ON_FANS.load(Ordering::Relaxed) {
+                Page::Fans
+            } else {
+                Page::Dashboard
+            },
             menu_open: false,
+            fans: NvmlFans::new().map(FanController::new),
+            fan_target: 50,
+            fan_guard: None,
+            fan_tick: Instant::now(),
+            fan_note: String::new(),
+            elevated: fans::is_elevated(),
         }
     }
 
@@ -252,18 +286,30 @@ impl GamePulse {
         self.save_settings();
     }
 
+    /// Taille de base et taille minimale de la fenêtre pour la page affichée.
+    fn page_sizes(&self) -> ((f32, f32), (f32, f32)) {
+        let (w, h) = self.layout.size;
+        let (min_w, min_h) = self.layout.min_size;
+        match self.page {
+            Page::Dashboard => ((w, h), (min_w, min_h)),
+            Page::Fans => (
+                (w.max(FANS_MIN_SIZE.0), h.max(FANS_MIN_SIZE.1)),
+                (min_w.max(FANS_MIN_SIZE.0), min_h.max(FANS_MIN_SIZE.1)),
+            ),
+        }
+    }
+
     /// Applique le zoom, puis (à l'image suivante) la taille de la fenêtre.
     fn apply_window_size(&mut self, ctx: &egui::Context) {
         let preset = display::size_preset(&self.settings.size);
-        self.zoom = display::effective_zoom(preset.zoom, self.layout.size, self.monitor);
+        self.zoom = display::effective_zoom(preset.zoom, self.page_sizes().0, self.monitor);
         ctx.set_zoom_factor(self.zoom);
         self.resize_wait = 2;
         ctx.request_repaint();
     }
 
     fn send_window_size(&self, ctx: &egui::Context) {
-        let (min_w, min_h) = self.layout.min_size;
-        let (w, h) = self.layout.size;
+        let ((w, h), (min_w, min_h)) = self.page_sizes();
         // Les tailles sont en « points egui » : le zoom est déjà pris en compte par la fenêtre.
         ctx.send_viewport_cmd(ViewportCommand::MinInnerSize(vec2(min_w, min_h)));
         ctx.send_viewport_cmd(ViewportCommand::InnerSize(vec2(w, h)));
@@ -388,7 +434,7 @@ impl GamePulse {
                     let size = i.viewport_rect().size() * i.pixels_per_point() / native;
                     (size.x, size.y)
                 });
-                let target = display::maximized_zoom(self.layout.size, (width, height));
+                let target = display::maximized_zoom(self.page_sizes().0, (width, height));
                 if (target - self.zoom).abs() > 0.005 {
                     self.zoom = target;
                     ctx.set_zoom_factor(target);
@@ -997,8 +1043,12 @@ impl GamePulse {
             );
             draw_cell_frame(painter, rect, theme, selected, hovered);
             if response.clicked() {
+                let changed = self.page != *page;
                 self.page = *page;
                 self.menu_open = false;
+                if changed {
+                    self.apply_window_size(ctx);
+                }
             }
         }
 
@@ -1012,26 +1062,318 @@ impl GamePulse {
         }
     }
 
-    /// Page « Ventilateurs » : vide pour l'instant, le contrôle viendra plus tard.
-    fn draw_fans_page(&self, ui: &Ui, body: Rect) {
+    // ----- page Ventilateurs (ventilateur de la carte graphique) -----
+
+    /// Texte qui passe à la ligne, dessiné à `(x, y)`. Renvoie la hauteur prise.
+    fn wrapped_text(
+        painter: &egui::Painter,
+        x: f32,
+        y: f32,
+        width: f32,
+        text: &str,
+        size: f32,
+        color: Color32,
+    ) -> f32 {
+        let galley = painter.layout(text.to_string(), font(size), color, width);
+        let height = galley.size().y;
+        painter.galley(pos2(x, y), galley, color);
+        height
+    }
+
+    fn draw_fans_page(&mut self, ui: &Ui, ctx: &egui::Context, body: Rect) {
         let theme = self.theme;
-        let painter = ui.painter();
-        draw_card(painter, body, theme, 22.0);
+        let painter = ui.painter().with_clip_rect(body);
+        draw_card(&painter, body, theme, 22.0);
+        let width = (body.width() - 48.0).clamp(200.0, 560.0);
+        let x0 = body.center().x - width / 2.0;
+        let mut y = body.min.y + 18.0;
+
         bold(
-            painter,
-            pos2(body.center().x, body.center().y - 16.0),
-            Align2::CENTER_CENTER,
-            "VENTILATEURS",
-            font(22.0),
+            &painter,
+            pos2(x0, y + 8.0),
+            Align2::LEFT_CENTER,
+            "VENTILATEUR DE LA CARTE GRAPHIQUE",
+            font(16.0),
             theme.accent,
         );
+        y += 28.0;
+        let gpu = self.last.as_ref().and_then(|s| s.gpu.as_ref());
+        let gpu_name = gpu.map(|g| short_gpu_name(&g.name)).unwrap_or_default();
+        let temp = gpu.and_then(|g| g.temp_c);
+        let speed = gpu.and_then(|g| g.fan_pct);
         painter.text(
-            pos2(body.center().x, body.center().y + 18.0),
-            Align2::CENTER_CENTER,
-            "Cette page est vide pour l'instant.",
-            font(14.0),
+            pos2(x0, y + 6.0),
+            Align2::LEFT_CENTER,
+            gpu_name,
+            font(12.0),
             theme.dim,
         );
+        y += 26.0;
+
+        let Some((mode, error)) = self
+            .fans
+            .as_ref()
+            .map(|f| (f.mode(), f.error().map(|e| e.message())))
+        else {
+            Self::wrapped_text(
+                &painter,
+                x0,
+                y,
+                width,
+                "Aucune carte NVIDIA avec ventilateur détectée : rien à régler ici.",
+                14.0,
+                theme.dim,
+            );
+            return;
+        };
+
+        // Trois valeurs : température, vitesse, mode.
+        let mode_text = match mode {
+            FanMode::Auto => "AUTOMATIQUE".to_string(),
+            FanMode::Manual(percent) => format!("MANUEL {percent} %"),
+        };
+        let columns = [
+            (
+                "TEMPÉRATURE",
+                temp.map(|t| format!("{t:.0} °C"))
+                    .unwrap_or_else(|| "--".to_string()),
+                temp.map(|t| temp_color(t, theme)).unwrap_or(theme.dim),
+            ),
+            (
+                "VITESSE",
+                speed
+                    .map(|s| format!("{s:.0} %"))
+                    .unwrap_or_else(|| "--".to_string()),
+                theme.text,
+            ),
+            (
+                "MODE",
+                mode_text,
+                if mode == FanMode::Auto {
+                    theme.accent
+                } else {
+                    theme.accent2
+                },
+            ),
+        ];
+        let column_width = width / 3.0;
+        for (i, (label, value, color)) in columns.iter().enumerate() {
+            let x = x0 + column_width * i as f32;
+            painter.text(
+                pos2(x, y + 6.0),
+                Align2::LEFT_CENTER,
+                *label,
+                font(11.0),
+                theme.dim,
+            );
+            bold(
+                &painter,
+                pos2(x, y + 28.0),
+                Align2::LEFT_CENTER,
+                value,
+                font(20.0),
+                *color,
+            );
+        }
+        y += 58.0;
+
+        let mut action: Option<FanAction> = None;
+        if !self.elevated {
+            y += Self::wrapped_text(
+                &painter,
+                x0,
+                y,
+                width,
+                "Pour régler le ventilateur, Windows demande les droits administrateur. Game Pulse va se relancer (Windows te demandera de confirmer).",
+                13.0,
+                theme.text,
+            ) + 12.0;
+            let restart = Pill {
+                id: "fan_restart",
+                label: "RELANCER EN ADMINISTRATEUR",
+                tooltip: "Ferme Game Pulse et le rouvre avec les droits administrateur",
+                checked: false,
+                danger: false,
+                dot: false,
+            };
+            let w = pill_width(&painter, &restart);
+            let rect = Rect::from_min_size(pos2(x0, y), vec2(w, 30.0));
+            if pill_button(ui, rect, theme, &restart).clicked() {
+                action = Some(FanAction::Restart);
+            }
+            y += 42.0;
+        } else {
+            // Curseur de vitesse, avec la zone interdite à la température du moment en rouge.
+            let minimum = temp.map(fans::min_allowed_speed).unwrap_or(100);
+            painter.text(
+                pos2(x0, y + 8.0),
+                Align2::LEFT_CENTER,
+                format!("Vitesse souhaitée : {} %", self.fan_target),
+                font(14.0),
+                theme.text,
+            );
+            y += 28.0;
+            let track = Rect::from_min_size(pos2(x0, y), vec2(width, 12.0));
+            let at = |percent: u32| track.min.x + width * percent as f32 / 100.0;
+            painter.rect_filled(track, 6.0, theme.track);
+            if self.fan_target > 0 {
+                painter.rect_filled(
+                    Rect::from_min_max(track.min, pos2(at(self.fan_target), track.max.y)),
+                    6.0,
+                    with_alpha(theme.accent, 210),
+                );
+            }
+            if minimum > 0 {
+                painter.rect_filled(
+                    Rect::from_min_max(track.min, pos2(at(minimum), track.max.y)),
+                    6.0,
+                    with_alpha(theme.high, 120),
+                );
+            }
+            let knob = pos2(at(self.fan_target), track.center().y);
+            painter.circle_filled(knob, 11.0, theme.text);
+            painter.circle_stroke(knob, 11.0, Stroke::new(2.0, theme.accent));
+            let hit = track.expand2(vec2(14.0, 14.0));
+            let response = ui.interact(
+                hit,
+                ui.scope_id().with("fan_slider"),
+                Sense::click_and_drag(),
+            );
+            if response.hovered() {
+                ctx.set_cursor_icon(CursorIcon::PointingHand);
+            }
+            if response.dragged() || response.clicked() {
+                if let Some(pos) = response.interact_pointer_pos() {
+                    self.fan_target = fans::snap_percent((pos.x - track.min.x) / track.width());
+                }
+            }
+            y += 24.0;
+            let minimum_text = match temp {
+                Some(t) => format!("Zone rouge : trop bas à {t:.0} °C (minimum {minimum} %)"),
+                None => "Température illisible : réglage impossible".to_string(),
+            };
+            painter.text(
+                pos2(x0, y + 6.0),
+                Align2::LEFT_CENTER,
+                minimum_text,
+                font(12.0),
+                theme.dim,
+            );
+            y += 26.0;
+
+            let apply = Pill {
+                id: "fan_apply",
+                label: "APPLIQUER",
+                tooltip: "Règle le ventilateur à cette vitesse (refusé si c'est trop bas)",
+                checked: matches!(mode, FanMode::Manual(_)),
+                danger: false,
+                dot: false,
+            };
+            let auto = Pill {
+                id: "fan_auto",
+                label: "AUTOMATIQUE",
+                tooltip: "Rend le contrôle du ventilateur à la carte graphique",
+                checked: mode == FanMode::Auto,
+                danger: false,
+                dot: false,
+            };
+            let w_apply = pill_width(&painter, &apply);
+            let w_auto = pill_width(&painter, &auto);
+            let apply_rect = Rect::from_min_size(pos2(x0, y), vec2(w_apply, 30.0));
+            let auto_rect =
+                Rect::from_min_size(pos2(x0 + w_apply + BUTTON_GAP, y), vec2(w_auto, 30.0));
+            if pill_button(ui, apply_rect, theme, &apply).clicked() {
+                action = Some(FanAction::Apply);
+            }
+            if pill_button(ui, auto_rect, theme, &auto).clicked() {
+                action = Some(FanAction::Auto);
+            }
+            y += 44.0;
+        }
+
+        if let Some(message) = &error {
+            y += Self::wrapped_text(&painter, x0, y, width, message, 14.0, theme.high) + 10.0;
+        } else if !self.fan_note.is_empty() {
+            y += Self::wrapped_text(&painter, x0, y, width, &self.fan_note, 13.0, theme.dim) + 10.0;
+        }
+        Self::wrapped_text(
+            &painter,
+            x0,
+            y,
+            width,
+            "Sécurité : une vitesse trop basse pour la température est refusée et remet tout de suite le ventilateur en automatique. À partir de 85 °C, le réglage manuel est bloqué. Si Game Pulse se ferme ou plante, le ventilateur repasse en automatique.",
+            12.0,
+            theme.dim,
+        );
+
+        match action {
+            Some(FanAction::Apply) => self.fan_apply(),
+            Some(FanAction::Auto) => self.fan_release(),
+            Some(FanAction::Restart) => self.restart_as_admin(ctx),
+            None => {}
+        }
+    }
+
+    /// Règle le ventilateur sur la vitesse du curseur (les protections sont dans `fans`).
+    fn fan_apply(&mut self) {
+        let target = self.fan_target;
+        self.fan_note.clear();
+        let Some(controller) = self.fans.as_mut() else {
+            return;
+        };
+        let result = controller.request(target);
+        let manual = matches!(controller.mode(), FanMode::Manual(_));
+        if result.is_ok() && manual {
+            // Un petit programme de garde remet l'automatique si Game Pulse est tué.
+            if self.fan_guard.is_none() {
+                self.fan_guard = fans::spawn_guard();
+            }
+        } else {
+            self.stop_fan_guard();
+        }
+    }
+
+    fn fan_release(&mut self) {
+        self.fan_note.clear();
+        if let Some(controller) = self.fans.as_mut() {
+            let _ = controller.release();
+        }
+        self.stop_fan_guard();
+    }
+
+    fn stop_fan_guard(&mut self) {
+        if let Some(guard) = self.fan_guard.take() {
+            fans::stop_guard(guard);
+        }
+    }
+
+    /// Surveillance du réglage manuel : plusieurs fois par seconde, sur toutes les pages.
+    fn fan_watch(&mut self) {
+        if self.fan_tick.elapsed() < Duration::from_millis(250) {
+            return;
+        }
+        self.fan_tick = Instant::now();
+        let Some(controller) = self.fans.as_mut() else {
+            return;
+        };
+        if controller.mode() == FanMode::Auto {
+            return;
+        }
+        controller.tick();
+        if controller.mode() == FanMode::Auto {
+            self.stop_fan_guard();
+        }
+    }
+
+    /// Referme le programme et le relance avec les droits administrateur, sur la page Ventilateurs.
+    fn restart_as_admin(&mut self, ctx: &egui::Context) {
+        let arguments = format!("--wait-pid {} --page fans", std::process::id());
+        if fans::relaunch_elevated(&arguments) {
+            ctx.send_viewport_cmd(ViewportCommand::Close);
+        } else {
+            self.fan_note =
+                "Demande annulée : Game Pulse reste sans les droits administrateur.".to_string();
+        }
     }
 
     // ----- panneaux de choix -----
@@ -1345,7 +1687,7 @@ impl GamePulse {
                 let painter = ui.painter().clone();
                 painter.rect_filled(rect, 16.0, with_alpha(theme.bg, 215));
                 painter.rect_stroke(
-                    rect.shrink(1.0),
+                    rect,
                     16.0,
                     Stroke::new(1.5, with_alpha(theme.accent, 120)),
                     StrokeKind::Inside,
@@ -1440,6 +1782,7 @@ impl eframe::App for GamePulse {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.update_environment(&ctx);
+        self.fan_watch();
         self.handle_keys(&ctx);
         let theme = self.theme;
         let now = now_unix();
@@ -1450,7 +1793,7 @@ impl eframe::App for GamePulse {
 
         gradient_background(&painter, full, 24.0, theme.bg, theme.bg2);
         painter.rect_stroke(
-            full.shrink(1.0),
+            full,
             24.0,
             Stroke::new(1.5, with_alpha(theme.accent, 90)),
             StrokeKind::Inside,
@@ -1471,7 +1814,7 @@ impl eframe::App for GamePulse {
         let mut actions: Vec<Action> = Vec::new();
         match self.page {
             Page::Dashboard => self.draw_body(ui, &arrangement, &view, now),
-            Page::Fans => self.draw_fans_page(ui, zones.body),
+            Page::Fans => self.draw_fans_page(ui, &ctx, zones.body),
         }
         self.draw_title_bar(ui, &ctx, zones.title, &plan, &widths, &mut actions);
         self.draw_bottom_bar(ui, zones.bar, &view, &mut actions);
@@ -1523,6 +1866,9 @@ impl eframe::App for GamePulse {
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        // Le ventilateur repasse en automatique (la fermeture du contrôleur s'en charge).
+        self.fans = None;
+        self.stop_fan_guard();
         if self.recorder.recording() {
             let _ = self.recorder.stop();
         }
@@ -1599,6 +1945,31 @@ fn valid_position(pos: [i32; 2]) -> bool {
 
 /// Lance l'application. Renvoie le code de sortie du programme.
 pub fn run(args: Vec<String>) -> i32 {
+    // Processus de garde du ventilateur : remet l'automatique si le programme principal disparaît.
+    if let Some(i) = args.iter().position(|a| a == "--fan-guard") {
+        let pid = args.get(i + 1).and_then(|s| s.parse().ok()).unwrap_or(0);
+        return fans::run_guard(pid);
+    }
+    // Relance en administrateur : on attend que l'ancienne fenêtre soit fermée.
+    if let Some(i) = args.iter().position(|a| a == "--wait-pid") {
+        if let Some(pid) = args.get(i + 1).and_then(|s| s.parse::<u32>().ok()) {
+            for _ in 0..100 {
+                if !fans::process_alive(pid) {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+        }
+    }
+    if args.windows(2).any(|w| w[0] == "--page" && w[1] == "fans") {
+        START_ON_FANS.store(true, Ordering::Relaxed);
+    }
+    // En cas de plantage, le ventilateur repasse en automatique avant la fin du programme.
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        fans::emergency_restore();
+        default_hook(info);
+    }));
     let selftest = args
         .iter()
         .position(|a| a == "--selftest")

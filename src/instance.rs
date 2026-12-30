@@ -15,6 +15,7 @@ mod sys {
             name: *const u16,
         ) -> Handle;
         pub fn GetLastError() -> u32;
+        pub fn CloseHandle(handle: Handle) -> i32;
     }
 
     #[link(name = "user32")]
@@ -40,15 +41,22 @@ pub fn acquire(name: &str) -> bool {
     #[cfg(windows)]
     {
         const ERROR_ALREADY_EXISTS: u32 = 183;
+        const ERROR_ACCESS_DENIED: u32 = 5;
         let wide_name = wide(name);
         // SAFETY : appels Windows simples, avec un nom terminé par un zéro qui vit assez longtemps.
         unsafe {
             let handle = sys::CreateMutexW(std::ptr::null(), 0, wide_name.as_ptr());
             if handle == 0 {
-                // Impossible de créer le verrou : on ne bloque pas l'application pour autant.
-                return true;
+                // Accès refusé : le verrou appartient à une copie lancée en administrateur.
+                // Autre problème : on ne bloque pas l'application pour autant.
+                return sys::GetLastError() != ERROR_ACCESS_DENIED;
             }
-            sys::GetLastError() != ERROR_ALREADY_EXISTS
+            if sys::GetLastError() == ERROR_ALREADY_EXISTS {
+                // On ne garde pas ce verrou : il pourra être repris quand l'autre copie se fermera.
+                sys::CloseHandle(handle);
+                return false;
+            }
+            true
         }
     }
     #[cfg(not(windows))]
