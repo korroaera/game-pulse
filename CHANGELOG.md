@@ -3,7 +3,7 @@
 ## v1.2.1
 
 **Nouveautés**
-- **Installateur** : `GamePulse-Setup-1.2.1.exe`. Sans droits administrateur, avec raccourci Bureau et lancement au démarrage en option, désinstallation propre (les réglages sont supprimés seulement si tu le demandes, les enregistrements CSV jamais). La version portable `GamePulse.exe` reste disponible.
+- **Installateur** : `GamePulse-Setup.exe`. Sans droits administrateur, avec raccourci Bureau et lancement au démarrage en option, désinstallation propre (les réglages sont supprimés seulement si tu le demandes, les enregistrements CSV jamais). La version portable s'appelle `GamePulse-Portable.exe`.
 - **Plein écran** : quand la fenêtre est agrandie, toute l'interface grandit pour remplir l'écran (au lieu de rester petite au milieu). En revenant à la taille normale, la taille choisie est retrouvée.
 
 **Corrections**

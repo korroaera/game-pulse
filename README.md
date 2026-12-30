@@ -1,5 +1,9 @@
 # Game Pulse
 
+## [⬇ Télécharger Game Pulse pour Windows](https://github.com/korroaera/game-pulse/releases/latest/download/GamePulse-Setup.exe)
+
+Clique sur le lien ci-dessus : le fichier **GamePulse-Setup.exe** se télécharge. Ouvre-le (double-clic) et suis les étapes. C'est tout.
+
 Moniteur de performances pour joueurs sur **Windows**, au look « gamer » : jauges néon animées, courbes lumineuses, graphique réseau, **12 thèmes**, **9 vues**, **5 tailles de fenêtre**, un petit affichage qui reste au-dessus du jeu et un enregistrement des sessions.
 
 Il répond à la question : **« qu'est-ce qui fait ramer mon jeu ? »**
@@ -29,23 +33,21 @@ Il répond à la question : **« qu'est-ce qui fait ramer mon jeu ? »**
 
 ### Avec l'installateur (recommandé)
 
-1. Va sur la page [Releases](https://github.com/korroaera/game-pulse/releases).
-2. Télécharge **`GamePulse-Setup-x.y.z.exe`** dans la dernière version.
-3. Double-clique dessus et suis les étapes. Il n'a pas besoin des droits administrateur : le programme est installé dans ton dossier d'utilisateur. Tu peux choisir un raccourci sur le Bureau et le lancement au démarrage de Windows.
+1. Clique sur [**GamePulse-Setup.exe**](https://github.com/korroaera/game-pulse/releases/latest/download/GamePulse-Setup.exe) (c'est toujours la dernière version).
+2. Ouvre le fichier téléchargé (double-clic) et suis les étapes. Il n'a pas besoin des droits administrateur : le programme est installé dans ton dossier d'utilisateur.
+3. Tu peux choisir un raccourci sur le Bureau et le lancement au démarrage de Windows.
 
-Pour désinstaller : « Applications et fonctionnalités » de Windows. Le désinstallateur propose de supprimer aussi tes réglages ; il ne touche jamais à tes enregistrements CSV.
-
-Pour mettre à jour, lance simplement le nouvel installateur : il remplace l'ancienne version et garde tes réglages. Si Game Pulse est ouvert, l'installateur te demande de le fermer.
+Pour désinstaller : « Applications et fonctionnalités » de Windows. Le désinstallateur propose de supprimer aussi tes réglages ; il ne touche jamais à tes enregistrements CSV. Pour mettre à jour, relance simplement le nouvel installateur : il garde tes réglages.
 
 ### Sans installer (version portable)
 
-Télécharge **`GamePulse.exe`** dans la même page et double-clique dessus. Rien à installer.
+Sur la page [Releases](https://github.com/korroaera/game-pulse/releases/latest), télécharge **GamePulse-Portable.exe** et double-clique dessus. Rien à installer.
 
 Si tu lances Game Pulse alors qu'il est déjà ouvert (par exemple en double-cliquant plusieurs fois), il n'ouvre pas une deuxième fenêtre : il ramène la première au premier plan.
 Windows peut afficher un avertissement (« Windows a protégé votre ordinateur ») car le programme n'est pas signé numériquement. C'est normal pour un petit projet libre : clique sur « Informations complémentaires » puis « Exécuter quand même ». Pour vérifier que le fichier n'a pas été modifié, compare son empreinte avec le SHA-256 indiqué dans la release :
 
 ```
-certutil -hashfile GamePulse.exe SHA256
+certutil -hashfile GamePulse-Setup.exe SHA256
 ```
 
 ### Ce qu'il faut sur le PC
