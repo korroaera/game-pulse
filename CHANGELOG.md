@@ -1,5 +1,10 @@
 # Historique des versions
 
+## v1.3.1
+
+**Nouveautés**
+- **Page Ventilateurs** : un graphique de la carte graphique remplit la place libre. Il montre sur les 2 dernières minutes la **charge**, la **VRAM** et la **température** (l'axe va de 0 à 100 : en %, et en °C pour la température).
+
 ## v1.3.0
 
 **Nouveautés**

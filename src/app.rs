@@ -45,7 +45,7 @@ const BUTTON_GAP: f32 = 8.0;
 /// Place réservée à gauche du logo pour le bouton du menu (trois traits).
 const MENU_SPACE: f32 = 38.0;
 /// Taille minimale de la fenêtre sur la page Ventilateurs (en points, avant zoom).
-const FANS_MIN_SIZE: (f32, f32) = (640.0, 640.0);
+const FANS_MIN_SIZE: (f32, f32) = (680.0, 800.0);
 const LOGO_TEXT: &str = "GAME PULSE";
 
 static SELFTEST_OK: AtomicBool = AtomicBool::new(false);
@@ -1080,7 +1080,7 @@ impl GamePulse {
         height
     }
 
-    fn draw_fans_page(&mut self, ui: &Ui, ctx: &egui::Context, body: Rect) {
+    fn draw_fans_page(&mut self, ui: &Ui, ctx: &egui::Context, body: Rect, now: f64) {
         let theme = self.theme;
         let painter = ui.painter().with_clip_rect(body);
         draw_card(&painter, body, theme, 22.0);
@@ -1296,7 +1296,7 @@ impl GamePulse {
         } else if !self.fan_note.is_empty() {
             y += Self::wrapped_text(&painter, x0, y, width, &self.fan_note, 13.0, theme.dim) + 10.0;
         }
-        Self::wrapped_text(
+        y += Self::wrapped_text(
             &painter,
             x0,
             y,
@@ -1305,6 +1305,53 @@ impl GamePulse {
             12.0,
             theme.dim,
         );
+
+        y += 14.0;
+
+        // Graphique de la carte graphique, dans la place restante.
+        let graph_area = Rect::from_min_max(
+            pos2(body.min.x + 14.0, y),
+            pos2(body.max.x - 14.0, body.max.y - 14.0),
+        );
+        if graph_area.height() >= 140.0 && graph_area.width() >= 260.0 {
+            draw_card(&painter, graph_area, theme, 18.0);
+            let last = |s: Series| self.history.series(s).back().copied().unwrap_or(0.0);
+            let series = [
+                GraphSeries {
+                    label: "Charge",
+                    value_text: format!("{:.0}%", last(Series::Gpu)),
+                    color: theme.gpu,
+                    values: self.history.series(Series::Gpu),
+                },
+                GraphSeries {
+                    label: "VRAM",
+                    value_text: format!("{:.0}%", last(Series::Vram)),
+                    color: theme.ram,
+                    values: self.history.series(Series::Vram),
+                },
+                GraphSeries {
+                    label: "Température",
+                    value_text: format!("{:.0} °C", last(Series::Temp)),
+                    color: theme.high,
+                    values: self.history.series(Series::Temp),
+                },
+            ];
+            let graph = GraphView {
+                times: self.history.times(),
+                now,
+                span: HISTORY_SECONDS as f64,
+                y_max: 100.0,
+                axis: Axis::Percent,
+                caption: "carte graphique, 2 dernières minutes",
+            };
+            draw_graph(
+                &painter,
+                graph_area.shrink2(vec2(12.0, 6.0)),
+                theme,
+                &graph,
+                &series,
+            );
+        }
 
         match action {
             Some(FanAction::Apply) => self.fan_apply(),
@@ -1814,7 +1861,7 @@ impl eframe::App for GamePulse {
         let mut actions: Vec<Action> = Vec::new();
         match self.page {
             Page::Dashboard => self.draw_body(ui, &arrangement, &view, now),
-            Page::Fans => self.draw_fans_page(ui, &ctx, zones.body),
+            Page::Fans => self.draw_fans_page(ui, &ctx, zones.body, now),
         }
         self.draw_title_bar(ui, &ctx, zones.title, &plan, &widths, &mut actions);
         self.draw_bottom_bar(ui, zones.bar, &view, &mut actions);
