@@ -116,16 +116,30 @@ pub fn effective_zoom(preset_zoom: f32, base: (f32, f32), monitor: Option<(f32, 
     zoom.clamp(0.6, 2.0)
 }
 
+/// Vitesse de rattrapage du lissage (plus petit = plus doux). Environ 0,6 s pour une grande variation.
+const SMOOTH_RATE: f32 = 5.0;
+/// Vitesse minimale (points par seconde) pour que la fin du mouvement ne traine pas.
+const SMOOTH_MIN_SPEED: f32 = 14.0;
+
 /// Un pas de lissage : rapproche `current` de `target` sans jamais le dépasser.
+/// Le mouvement est un glissement continu (rapide au début, doux à la fin) :
+/// un saut de 42 à 100 prend plusieurs images au lieu d'apparaitre d'un coup.
 /// Renvoie exactement `target` quand l'écart devient invisible.
 pub fn smooth_towards(current: f32, target: f32, dt: f32) -> f32 {
     let diff = target - current;
     if diff.abs() < 0.15 {
         return target;
     }
-    current + diff * (1.0 - (-dt.max(0.0) * 16.0).exp())
+    let dt = dt.max(0.0);
+    let eased = diff * (1.0 - (-dt * SMOOTH_RATE).exp());
+    let floor = (SMOOTH_MIN_SPEED * dt).min(diff.abs()).copysign(diff);
+    let step = if eased.abs() > floor.abs() {
+        eased
+    } else {
+        floor
+    };
+    current + step
 }
-
 /// Plus petite valeur « ronde » (1, 2, 5 × 10^n) supérieure ou égale à `value`.
 pub fn nice_ceiling(value: f64) -> f64 {
     if !value.is_finite() || value <= 0.0 {
@@ -240,6 +254,32 @@ mod tests {
         let step = smooth_towards(0.0, 100.0, 0.03);
         assert!(step > 10.0 && step < 90.0);
         assert!(smooth_towards(0.0, 100.0, -1.0) >= 0.0);
+    }
+
+    #[test]
+    fn saut_de_42_a_100_est_fluide() {
+        // À 30 images par seconde, la première image ne doit pas sauter d'un coup.
+        let first = smooth_towards(42.0, 100.0, 1.0 / 30.0);
+        assert!(first > 42.0 && first < 54.0, "premier pas doux : {first}");
+        let mut value = 42.0_f32;
+        let mut frames = 0;
+        let mut previous_step = f32::MAX;
+        while value != 100.0 && frames < 300 {
+            let next = smooth_towards(value, 100.0, 1.0 / 30.0);
+            let step = next - value;
+            assert!(
+                step > 0.0 && step <= previous_step + 0.001,
+                "ralentit sans reculer"
+            );
+            previous_step = step;
+            value = next;
+            frames += 1;
+        }
+        assert_eq!(value, 100.0);
+        assert!(
+            (10..=40).contains(&frames),
+            "dure entre 0,3 s et 1,3 s : {frames} images"
+        );
     }
 
     #[test]

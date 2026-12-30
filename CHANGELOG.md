@@ -1,5 +1,10 @@
 # Historique des versions
 
+## v1.1.1
+
+**Corrections**
+- **Jauges plus fluides** : les barres glissent maintenant doucement vers leur nouvelle valeur (moins d'une seconde pour une grande variation) au lieu de sauter d'un coup, par exemple de 42 à 100. Le mouvement ralentit en douceur à l'arrivée.
+
 ## v1.1.0
 
 **Nouveautés**
