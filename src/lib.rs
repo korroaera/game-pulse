@@ -11,6 +11,7 @@ pub mod sensors;
 pub mod settings;
 pub mod theme;
 pub mod widgets;
+pub mod window_fx;
 
 pub const APP_NAME: &str = "Game Pulse";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

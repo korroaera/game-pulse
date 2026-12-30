@@ -4,6 +4,8 @@
 
 Clique sur le lien ci-dessus : le fichier **GamePulse-Setup.exe** se télécharge. Ouvre-le (double-clic) et suis les étapes. C'est tout.
 
+Ce même fichier est aussi dans la liste des fichiers du dépôt, juste en dessous : [**GamePulse-Setup.exe**](https://github.com/korroaera/game-pulse/raw/main/GamePulse-Setup.exe) (télécharge directement la version du dépôt).
+
 Moniteur de performances pour joueurs sur **Windows**, au look « gamer » : jauges néon animées, courbes lumineuses, graphique réseau, **12 thèmes**, **9 vues**, **5 tailles de fenêtre**, un petit affichage qui reste au-dessus du jeu et un enregistrement des sessions.
 
 Il répond à la question : **« qu'est-ce qui fait ramer mon jeu ? »**

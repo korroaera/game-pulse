@@ -142,7 +142,45 @@ pub fn rounded_rect_points(rect: Rect, radius: f32, per_corner: usize) -> Vec<Po
     points
 }
 
-/// Fond arrondi avec un léger dégradé vertical.
+/// Largeur (en points) du bord adouci des formes dessinées en maillage : sans lui, les bords et
+/// les coins arrondis ont des marches d'escalier visibles (« pixelisés »).
+pub const EDGE_FEATHER: f32 = 1.0;
+
+/// Maillage d'un rectangle arrondi avec un léger dégradé vertical et un bord adouci.
+///
+/// Le sommet 0 est le centre. Ensuite, deux sommets par point du contour : le point lui-même
+/// (opaque) et le même point repoussé de `EDGE_FEATHER` vers l'extérieur (transparent).
+pub fn gradient_mesh(rect: Rect, radius: f32, top: Color32, bottom: Color32) -> Mesh {
+    let outline = rounded_rect_points(rect, radius, 10);
+    let count = outline.len();
+    let height = rect.height().max(1.0);
+    let mut mesh = Mesh::default();
+    mesh.colored_vertex(rect.center(), lerp(top, bottom, 0.5));
+    for i in 0..count {
+        let previous = outline[(i + count - 1) % count];
+        let current = outline[i];
+        let next = outline[(i + 1) % count];
+        let before = (current - previous).normalized();
+        let after = (next - current).normalized();
+        // Le contour tourne dans le sens des aiguilles d'une montre à l'écran : la normale
+        // sortante d'une direction (dx, dy) est (dy, -dx).
+        let normal = vec2(before.y + after.y, -(before.x + after.x)).normalized();
+        let color = lerp(top, bottom, (current.y - rect.min.y) / height);
+        mesh.colored_vertex(current, color);
+        mesh.colored_vertex(current + normal * EDGE_FEATHER, Color32::TRANSPARENT);
+    }
+    for i in 0..count {
+        let j = (i + 1) % count;
+        let (inner_i, outer_i) = (1 + 2 * i as u32, 2 + 2 * i as u32);
+        let (inner_j, outer_j) = (1 + 2 * j as u32, 2 + 2 * j as u32);
+        mesh.add_triangle(0, inner_i, inner_j);
+        mesh.add_triangle(inner_i, outer_i, outer_j);
+        mesh.add_triangle(inner_i, outer_j, inner_j);
+    }
+    mesh
+}
+
+/// Fond arrondi avec un léger dégradé vertical et des bords lisses.
 pub fn gradient_background(
     painter: &Painter,
     rect: Rect,
@@ -150,22 +188,8 @@ pub fn gradient_background(
     top: Color32,
     bottom: Color32,
 ) {
-    let outline = rounded_rect_points(rect, radius, 10);
-    let height = rect.height().max(1.0);
-    let mut mesh = Mesh::default();
-    mesh.colored_vertex(rect.center(), lerp(top, bottom, 0.5));
-    for point in &outline {
-        mesh.colored_vertex(*point, lerp(top, bottom, (point.y - rect.min.y) / height));
-    }
-    let count = outline.len() as u32;
-    for i in 0..count {
-        let a = 1 + i;
-        let b = 1 + (i + 1) % count;
-        mesh.add_triangle(0, a, b);
-    }
-    painter.add(Shape::mesh(mesh));
+    painter.add(Shape::mesh(gradient_mesh(rect, radius, top, bottom)));
 }
-
 pub fn draw_card(painter: &Painter, rect: Rect, theme: &Theme, radius: f32) {
     painter.rect_filled(rect, radius, theme.card);
     painter.rect_stroke(
@@ -987,6 +1011,64 @@ pub fn draw_fps_cell(painter: &Painter, rect: Rect, theme: &Theme, mode: &FpsMod
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fond_arrondi_aux_bords_adoucis() {
+        let rect = Rect::from_min_max(pos2(10.0, 20.0), pos2(310.0, 220.0));
+        let top = Color32::from_rgb(10, 20, 30);
+        let bottom = Color32::from_rgb(40, 50, 60);
+        let mesh = gradient_mesh(rect, 24.0, top, bottom);
+        // Un centre, puis deux sommets par point du contour.
+        assert_eq!((mesh.vertices.len() - 1) % 2, 0);
+        assert!(mesh.vertices.len() > 40);
+        // Tous les triangles pointent vers des sommets qui existent.
+        assert_eq!(mesh.indices.len() % 3, 0);
+        assert!(
+            mesh.indices
+                .iter()
+                .all(|i| (*i as usize) < mesh.vertices.len())
+        );
+        for pair in mesh.vertices[1..].chunks(2) {
+            let (inner, outer) = (&pair[0], &pair[1]);
+            // Le point du contour est opaque et reste dans le rectangle.
+            assert_eq!(inner.color.a(), 255);
+            assert!(rect.expand(0.01).contains(inner.pos), "{:?}", inner.pos);
+            // Le bord adouci est transparent et à `EDGE_FEATHER` vers l'extérieur.
+            assert_eq!(outer.color, Color32::TRANSPARENT);
+            let shift = (outer.pos - inner.pos).length();
+            assert!((shift - EDGE_FEATHER).abs() < 0.01, "décalage {shift}");
+            // Le bord adouci est toujours du côté extérieur : plus loin du centre que le contour.
+            let center = rect.center();
+            assert!(
+                (outer.pos - center).length() > (inner.pos - center).length(),
+                "bord adouci vers l'intérieur en {:?}",
+                inner.pos
+            );
+        }
+        // Le dégradé va bien du haut vers le bas.
+        let first = mesh.vertices[1].color;
+        let last_inner = mesh
+            .vertices
+            .iter()
+            .skip(1)
+            .step_by(2)
+            .max_by(|a, b| a.pos.y.total_cmp(&b.pos.y))
+            .unwrap()
+            .color;
+        assert!(last_inner.b() > first.b());
+        // Pas de valeur absurde, même pour un rectangle minuscule.
+        let tiny = gradient_mesh(
+            Rect::from_min_size(pos2(0.0, 0.0), vec2(1.0, 1.0)),
+            24.0,
+            top,
+            bottom,
+        );
+        assert!(
+            tiny.vertices
+                .iter()
+                .all(|v| v.pos.x.is_finite() && v.pos.y.is_finite())
+        );
+    }
 
     #[test]
     fn la_courbe_ne_perd_aucun_point() {

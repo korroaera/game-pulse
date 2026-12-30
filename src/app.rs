@@ -26,6 +26,7 @@ use crate::widgets::{
     draw_process_list, draw_size_cell, draw_spaced, draw_theme_swatch, font, gradient_background,
     icon_button, pill_button, pill_width, text_width,
 };
+use crate::window_fx;
 use crate::{APP_NAME, VERSION};
 
 const RECORD_EVERY_SECONDS: f64 = 1.0;
@@ -165,6 +166,10 @@ pub struct GamePulse {
     page: Page,
     /// Le menu de gauche est ouvert.
     menu_open: bool,
+    /// L'ombre Windows de la fenêtre principale a été retirée.
+    shadow_done: bool,
+    /// Idem pour la fenêtre de l'overlay (recommencé à chaque ouverture).
+    overlay_shadow_done: bool,
     /// Contrôle du ventilateur de la carte graphique (None : pas de carte NVIDIA avec ventilateur).
     fans: Option<FanController<NvmlFans>>,
     /// Vitesse choisie sur le curseur, en pourcentage.
@@ -231,6 +236,8 @@ impl GamePulse {
                 Page::Dashboard
             },
             menu_open: false,
+            shadow_done: false,
+            overlay_shadow_done: false,
             fans: NvmlFans::new().map(FanController::new),
             fan_target: 50,
             fan_guard: None,
@@ -335,6 +342,7 @@ impl GamePulse {
 
     fn toggle_overlay(&mut self) {
         self.overlay_open = !self.overlay_open;
+        self.overlay_shadow_done = false;
         if self.overlay_open {
             self.overlay_start = None;
         }
@@ -402,6 +410,12 @@ impl GamePulse {
             if let Some(rect) = ctx.input(|i| i.viewport().outer_rect) {
                 self.settings.window_pos =
                     Some([(rect.min.x * zoom) as i32, (rect.min.y * zoom) as i32]);
+            }
+        }
+        // Ombre et liseré noir de Windows : retirés dès que la fenêtre existe.
+        if !self.shadow_done {
+            if let Some(window) = window_fx::own_window(APP_NAME) {
+                self.shadow_done = window_fx::clean_edges(window);
             }
         }
         if !self.fit_done && self.monitor.is_some() {
@@ -1773,6 +1787,11 @@ impl GamePulse {
                 outer = ui.input(|i| i.viewport().outer_rect);
             },
         );
+        if !self.overlay_shadow_done {
+            if let Some(window) = window_fx::own_window("Game Pulse - overlay") {
+                self.overlay_shadow_done = window_fx::clean_edges(window);
+            }
+        }
         if let Some(rect) = outer {
             let pos = [(rect.min.x * zoom) as i32, (rect.min.y * zoom) as i32];
             if valid_position(pos) && self.on_screen(pos) {
@@ -1780,6 +1799,7 @@ impl GamePulse {
             }
         }
         if close {
+            self.overlay_shadow_done = false;
             self.overlay_open = false;
             self.settings.overlay = false;
             self.save_settings();

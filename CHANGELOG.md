@@ -1,5 +1,13 @@
 # Historique des versions
 
+## v1.3.2
+
+**Corrections**
+- **Ligne noire et halo autour de la fenêtre** (et de l'overlay) : Windows dessinait une ombre autour de la fenêtre et la bibliothèque décalait la zone de dessin d'un pixel, ce qui laissait une ligne sombre en haut, des coins noirs et un halo gris. L'ombre et le décalage sont supprimés. Mesuré sur un fond blanc : le bord de la fenêtre est maintenant net, sans liseré.
+- **Bords pixelisés** : le fond arrondi de la fenêtre est maintenant dessiné avec un bord adouci (anticrénelage), les coins n'ont plus de marches d'escalier.
+
+**Dépôt**
+- `GamePulse-Setup.exe` (l'installateur) est maintenant à la racine du dépôt, visible dans la liste des fichiers, en plus de la page des releases.
 ## v1.3.1
 
 **Nouveautés**
