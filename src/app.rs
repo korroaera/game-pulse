@@ -127,6 +127,8 @@ pub struct GamePulse {
     fit_done: bool,
     /// Images à attendre avant d'envoyer la taille de la fenêtre (le zoom doit être actif).
     resize_wait: u8,
+    /// Essais déjà faits pour sortir du mode agrandi avant de changer la taille.
+    unmaximize_tries: u8,
 }
 
 impl GamePulse {
@@ -174,6 +176,7 @@ impl GamePulse {
             monitor: None,
             fit_done: false,
             resize_wait: 0,
+            unmaximize_tries: 0,
         }
     }
 
@@ -329,7 +332,17 @@ impl GamePulse {
         if self.resize_wait > 0 {
             self.resize_wait -= 1;
             if self.resize_wait == 0 {
-                self.send_window_size(ctx);
+                // Une fenêtre agrandie reprendrait son ancienne taille juste après le réglage :
+                // on la remet d'abord en taille normale, puis on envoie la nouvelle taille.
+                let maximized = ctx.input(|i| i.viewport().maximized).unwrap_or(false);
+                if maximized && self.unmaximize_tries < 30 {
+                    self.unmaximize_tries += 1;
+                    ctx.send_viewport_cmd(ViewportCommand::Maximized(false));
+                    self.resize_wait = 2;
+                } else {
+                    self.unmaximize_tries = 0;
+                    self.send_window_size(ctx);
+                }
             }
             ctx.request_repaint();
         }

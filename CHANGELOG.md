@@ -1,5 +1,10 @@
 # Historique des versions
 
+## v1.1.4
+
+**Corrections**
+- **Changer la taille (ou la vue) quand la fenêtre est agrandie** : la fenêtre quittait le plein écran mais reprenait son ancienne taille au lieu de la nouvelle. Elle repasse maintenant d'abord en taille normale, puis prend la taille choisie.
+
 ## v1.1.3
 
 **Corrections**
