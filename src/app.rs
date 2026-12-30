@@ -146,6 +146,8 @@ pub struct GamePulse {
     resize_wait: u8,
     /// Essais déjà faits pour sortir du mode agrandi avant de changer la taille.
     unmaximize_tries: u8,
+    /// La fenêtre était agrandie à l'image précédente (pour revenir à la taille choisie ensuite).
+    was_maximized: bool,
     /// Page affichée.
     page: Page,
     /// Le menu de gauche est ouvert.
@@ -198,6 +200,7 @@ impl GamePulse {
             fit_done: false,
             resize_wait: 0,
             unmaximize_tries: 0,
+            was_maximized: false,
             page: Page::Dashboard,
             menu_open: false,
         }
@@ -345,9 +348,15 @@ impl GamePulse {
             // La taille de l'écran est donnée en points egui : on revient aux unités natives.
             self.monitor = Some((m.x * zoom, m.y * zoom));
         }
-        if let Some(rect) = ctx.input(|i| i.viewport().outer_rect) {
-            self.settings.window_pos =
-                Some([(rect.min.x * zoom) as i32, (rect.min.y * zoom) as i32]);
+        let maximized = ctx.input(|i| {
+            i.viewport().maximized.unwrap_or(false) || i.viewport().fullscreen.unwrap_or(false)
+        });
+        if !maximized {
+            // La position d'une fenêtre agrandie n'est pas celle qu'on veut retrouver au prochain lancement.
+            if let Some(rect) = ctx.input(|i| i.viewport().outer_rect) {
+                self.settings.window_pos =
+                    Some([(rect.min.x * zoom) as i32, (rect.min.y * zoom) as i32]);
+            }
         }
         if !self.fit_done && self.monitor.is_some() {
             self.fit_done = true;
@@ -369,6 +378,28 @@ impl GamePulse {
                 }
             }
             ctx.request_repaint();
+        }
+        // Plein écran : toute l'interface grandit pour remplir l'écran, sans rien demander.
+        if maximized {
+            if self.resize_wait == 0 {
+                // Taille de la fenêtre en unités natives, calculée avec les valeurs de la même image.
+                let (width, height) = ctx.input(|i| {
+                    let native = i.viewport().native_pixels_per_point.unwrap_or(1.0).max(0.1);
+                    let size = i.viewport_rect().size() * i.pixels_per_point() / native;
+                    (size.x, size.y)
+                });
+                let target = display::maximized_zoom(self.layout.size, (width, height));
+                if (target - self.zoom).abs() > 0.005 {
+                    self.zoom = target;
+                    ctx.set_zoom_factor(target);
+                    ctx.request_repaint();
+                }
+            }
+            self.was_maximized = true;
+        } else if self.was_maximized {
+            // De retour en fenêtre normale : on retrouve la taille choisie.
+            self.was_maximized = false;
+            self.apply_window_size(ctx);
         }
     }
 
@@ -1579,6 +1610,11 @@ pub fn run(args: Vec<String>) -> i32 {
             ),
         });
     let selftest_mode = selftest.is_some();
+    // Un double-clic de plus ne doit pas ouvrir une deuxième fenêtre : on ramène la première.
+    if !selftest_mode && !crate::instance::acquire(crate::instance::INSTANCE_NAME) {
+        crate::instance::show_existing_window(APP_NAME);
+        return 0;
+    }
 
     let settings_path = settings::settings_path();
     let settings = if selftest_mode {

@@ -27,12 +27,21 @@ Il répond à la question : **« qu'est-ce qui fait ramer mon jeu ? »**
 
 ## Installation et lancement
 
-### Avec le programme (recommandé)
+### Avec l'installateur (recommandé)
 
 1. Va sur la page [Releases](https://github.com/korroaera/game-pulse/releases).
-2. Télécharge **`GamePulse.exe`** dans la dernière version.
-3. Double-clique dessus. Rien à installer.
+2. Télécharge **`GamePulse-Setup-x.y.z.exe`** dans la dernière version.
+3. Double-clique dessus et suis les étapes. Il n'a pas besoin des droits administrateur : le programme est installé dans ton dossier d'utilisateur. Tu peux choisir un raccourci sur le Bureau et le lancement au démarrage de Windows.
 
+Pour désinstaller : « Applications et fonctionnalités » de Windows. Le désinstallateur propose de supprimer aussi tes réglages ; il ne touche jamais à tes enregistrements CSV.
+
+Pour mettre à jour, lance simplement le nouvel installateur : il remplace l'ancienne version et garde tes réglages. Si Game Pulse est ouvert, l'installateur te demande de le fermer.
+
+### Sans installer (version portable)
+
+Télécharge **`GamePulse.exe`** dans la même page et double-clique dessus. Rien à installer.
+
+Si tu lances Game Pulse alors qu'il est déjà ouvert (par exemple en double-cliquant plusieurs fois), il n'ouvre pas une deuxième fenêtre : il ramène la première au premier plan.
 Windows peut afficher un avertissement (« Windows a protégé votre ordinateur ») car le programme n'est pas signé numériquement. C'est normal pour un petit projet libre : clique sur « Informations complémentaires » puis « Exécuter quand même ». Pour vérifier que le fichier n'a pas été modifié, compare son empreinte avec le SHA-256 indiqué dans la release :
 
 ```

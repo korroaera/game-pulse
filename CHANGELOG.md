@@ -1,5 +1,14 @@
 # Historique des versions
 
+## v1.2.1
+
+**Nouveautés**
+- **Installateur** : `GamePulse-Setup-1.2.1.exe`. Sans droits administrateur, avec raccourci Bureau et lancement au démarrage en option, désinstallation propre (les réglages sont supprimés seulement si tu le demandes, les enregistrements CSV jamais). La version portable `GamePulse.exe` reste disponible.
+- **Plein écran** : quand la fenêtre est agrandie, toute l'interface grandit pour remplir l'écran (au lieu de rester petite au milieu). En revenant à la taille normale, la taille choisie est retrouvée.
+
+**Corrections**
+- **Plusieurs fenêtres** : double-cliquer plusieurs fois sur le programme ouvrait plusieurs fenêtres. Un seul Game Pulse tourne maintenant à la fois ; un nouveau lancement ramène la fenêtre déjà ouverte au premier plan.
+- La position d'une fenêtre agrandie n'est plus enregistrée comme position de démarrage.
 ## v1.2.0
 
 **Nouveautés**

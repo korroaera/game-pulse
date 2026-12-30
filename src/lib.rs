@@ -3,6 +3,7 @@
 pub mod app;
 pub mod display;
 pub mod history;
+pub mod instance;
 pub mod layouts;
 pub mod sampler;
 pub mod sensors;

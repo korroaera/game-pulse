@@ -6,3 +6,4 @@ selftest_settings.json
 *.tmp
 
 *.log
+/installer/*.log

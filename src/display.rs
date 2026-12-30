@@ -140,6 +140,18 @@ pub fn smooth_towards(current: f32, target: f32, dt: f32) -> f32 {
     };
     current + step
 }
+/// Zoom d'une fenêtre agrandie (plein écran) : toute l'interface grandit pour remplir l'écran.
+///
+/// `base` : taille de base de la vue. `window` : taille de la fenêtre, dans les mêmes unités.
+pub fn maximized_zoom(base: (f32, f32), window: (f32, f32)) -> f32 {
+    if base.0 <= 0.0 || base.1 <= 0.0 || window.0 <= 0.0 || window.1 <= 0.0 {
+        return 1.0;
+    }
+    let zoom = (window.0 / base.0).min(window.1 / base.1).clamp(0.6, 3.0);
+    // Arrondi au centième : évite de refaire le calcul pour un écart invisible.
+    (zoom * 100.0).round() / 100.0
+}
+
 /// Plus petite valeur « ronde » (1, 2, 5 × 10^n) supérieure ou égale à `value`.
 pub fn nice_ceiling(value: f64) -> f64 {
     if !value.is_finite() || value <= 0.0 {
@@ -280,6 +292,22 @@ mod tests {
             (10..=40).contains(&frames),
             "dure entre 0,3 s et 1,3 s : {frames} images"
         );
+    }
+
+    #[test]
+    fn zoom_en_plein_ecran() {
+        // Écran 2560x1440 : la hauteur limite le zoom.
+        let z = maximized_zoom((1200.0, 830.0), (2560.0, 1440.0));
+        assert!((z - 1.73).abs() < 0.001, "{z}");
+        // Plus l'écran est grand, plus tout grandit, jusqu'à une limite.
+        assert!(maximized_zoom((1200.0, 830.0), (1920.0, 1080.0)) < z);
+        assert_eq!(maximized_zoom((1200.0, 830.0), (7680.0, 4320.0)), 3.0);
+        // Écran plus petit que la vue de base : tout rétrécit pour tenir.
+        assert!(maximized_zoom((1200.0, 830.0), (800.0, 600.0)) < 1.0);
+        assert_eq!(maximized_zoom((1200.0, 830.0), (10.0, 10.0)), 0.6);
+        // Valeurs absurdes : zoom neutre.
+        assert_eq!(maximized_zoom((0.0, 830.0), (2560.0, 1440.0)), 1.0);
+        assert_eq!(maximized_zoom((1200.0, 830.0), (0.0, 0.0)), 1.0);
     }
 
     #[test]
