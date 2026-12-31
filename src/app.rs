@@ -36,7 +36,7 @@ const CHIP_TITLES: [&str; 7] = [
     "PUISSANCE GPU",
     "FRÉQ. GPU",
     "VENTILATEUR",
-    "FRÉQ. CPU",
+    "TEMP CPU",
     "DISQUE",
     "NET REÇU",
     "NET ENVOI",
@@ -58,6 +58,7 @@ struct View {
     values: [Option<f32>; 5],
     subtitles: [String; 5],
     chips: [String; 7],
+    chip_titles: [&'static str; 7],
     diag: String,
     diag_color: Color32,
     net_name: String,
@@ -538,6 +539,7 @@ impl GamePulse {
                 values: [None; 5],
                 subtitles: Default::default(),
                 chips: std::array::from_fn(|_| "--".to_string()),
+                chip_titles: CHIP_TITLES,
                 diag: "En attente des mesures…".to_string(),
                 diag_color: theme.dim,
                 net_name: "Réseau".to_string(),
@@ -546,6 +548,7 @@ impl GamePulse {
             };
         };
         let gpu = sample.gpu.as_ref();
+        let cpu_temp = sample.cpu_temp;
         let opt = |value: Option<f32>, unit: &str| match value {
             Some(v) => format!("{:.0} {}", v, unit),
             None => "--".to_string(),
@@ -558,10 +561,12 @@ impl GamePulse {
             gpu.and_then(|g| g.temp_c),
         ];
         let subtitles = [
-            sample
-                .cpu_ghz
-                .map(|g| format!("{:.1} GHz", g))
-                .unwrap_or_default(),
+            match (sample.cpu_ghz, cpu_temp) {
+                (Some(g), Some(t)) => format!("{:.1} GHz · {}", g, t.text()),
+                (Some(g), None) => format!("{:.1} GHz", g),
+                (None, Some(t)) => t.text(),
+                (None, None) => String::new(),
+            },
             match gpu {
                 Some(g) => short_gpu_name(&g.name),
                 None => "carte graphique non détectée".to_string(),
@@ -579,14 +584,17 @@ impl GamePulse {
             opt(gpu.and_then(|g| g.power_w), "W"),
             opt(gpu.and_then(|g| g.clock_mhz), "MHz"),
             opt(gpu.and_then(|g| g.fan_pct), "%"),
-            sample
-                .cpu_ghz
-                .map(|g| format!("{:.2} GHz", g))
+            cpu_temp
+                .map(|t| t.text())
                 .unwrap_or_else(|| "--".to_string()),
             format_rate(sample.disk_read_bps + sample.disk_write_bps),
             net_down.clone(),
             net_up.clone(),
         ];
+        let mut chip_titles = CHIP_TITLES;
+        if let Some(t) = cpu_temp {
+            chip_titles[3] = t.chip_title();
+        }
         let notes = diagnose(sample);
         let (diag, diag_color) = if !notes.is_empty() {
             (
@@ -614,6 +622,7 @@ impl GamePulse {
             values,
             subtitles,
             chips,
+            chip_titles,
             diag,
             diag_color,
             net_name: sample
@@ -647,12 +656,22 @@ impl GamePulse {
             _ => theme.dim,
         };
         let vram = gpu.and_then(|g| g.vram_pct());
-        vec![
-            (
-                "CPU",
+        let (cpu_text, cpu_color) = match sample.cpu_temp {
+            Some(t) => (
+                format!("{:.0}%  {}", sample.cpu_pct, t.short_text()),
+                if t.is_sensor() && sample.cpu_pct < 90.0 {
+                    temp_color(t.celsius, theme)
+                } else {
+                    load_color(sample.cpu_pct, theme)
+                },
+            ),
+            None => (
                 format!("{:.0}%", sample.cpu_pct),
                 load_color(sample.cpu_pct, theme),
             ),
+        };
+        vec![
+            ("CPU", cpu_text, cpu_color),
             ("GPU", gpu_text, gpu_color),
             (
                 "RAM",
@@ -951,7 +970,7 @@ impl GamePulse {
         }
 
         for (i, rect) in arrangement.chips.iter().enumerate().take(7) {
-            draw_chip(painter, *rect, theme, CHIP_TITLES[i], &view.chips[i]);
+            draw_chip(painter, *rect, theme, view.chip_titles[i], &view.chips[i]);
         }
     }
 

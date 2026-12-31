@@ -1,5 +1,21 @@
 # Historique des versions
 
+## v2.0.0 — version finale
+
+**Nouveauté : la température du processeur**
+- Affichée **sous la jauge CPU** (à côté de la fréquence), dans la **case TEMP CPU**, dans l'**overlay**, et dans le **fichier CSV** (colonne `cpu_temp_c`).
+- **Deux sources**, sans installer de pilote ni demander les droits administrateur : (1) un outil de capteurs déjà lancé, **LibreHardwareMonitor** ou **OpenHardwareMonitor**, avec son petit serveur web local activé (port 8085) : c'est la **vraie** température du processeur (« CPU Package » chez Intel, « Tctl/Tdie » chez AMD) ; (2) à défaut, les **zones thermiques ACPI** de Windows, **approximatives** (zone de la carte mère ou du boîtier), toujours affichées avec le signe **~** et le mot **ACPI** pour ne pas les confondre avec la température des cœurs.
+- Le diagnostic prévient quand le processeur dépasse **90 °C** (uniquement avec une vraie lecture, jamais avec la zone ACPI).
+- Game Pulse ne parle qu'à `127.0.0.1` (ce PC) pour lire l'outil de capteurs ; rien ne sort de l'ordinateur. Pas d'outil lancé : il revient à la valeur ACPI, sans ralentir (vérification au plus toutes les 10 secondes).
+
+**Changement**
+- La case « FRÉQ. CPU » devient « TEMP CPU » ; la fréquence du processeur reste écrite sous la jauge CPU.
+
+**Vérifié / non vérifié**
+- 125 tests automatiques réussis, dont la lecture d'un exemple de réponse d'outil de capteurs, le choix de la bonne valeur (Package, Tctl/Tdie, distances à TjMax ignorées), les valeurs absurdes, et un faux serveur local.
+- Lecture ACPI essayée sur un vrai PC (Windows 10) : elle fonctionne, mais la valeur est presque fixe sur un PC de bureau (c'est la limite de cette source).
+- Pas essayé avec le vrai LibreHardwareMonitor ni OpenHardwareMonitor.
+
 ## v1.4.0
 
 **Nouveautés**

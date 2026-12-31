@@ -127,7 +127,7 @@ impl History {
 }
 
 /// Colonnes du fichier CSV (la première est l'heure).
-pub const COLUMNS: [&str; 13] = [
+pub const COLUMNS: [&str; 14] = [
     "heure",
     "cpu_pct",
     "ram_pct",
@@ -141,13 +141,14 @@ pub const COLUMNS: [&str; 13] = [
     "disque_ecriture_mo_s",
     "reseau_recu_ko_s",
     "reseau_envoye_ko_s",
+    "cpu_temp_c",
 ];
 
 /// Nombre de décimales de chaque colonne de mesure (sans l'heure).
-const DIGITS: [usize; 12] = [1, 1, 1, 1, 0, 1, 0, 0, 2, 2, 1, 1];
+const DIGITS: [usize; 13] = [1, 1, 1, 1, 0, 1, 0, 0, 2, 2, 1, 1, 0];
 
 /// Les 12 valeurs d'une mesure, dans l'ordre des colonnes (sans l'heure).
-pub fn sample_values(sample: &Sample) -> [Option<f64>; 12] {
+pub fn sample_values(sample: &Sample) -> [Option<f64>; 13] {
     let gpu = sample.gpu.as_ref();
     let g = |value: Option<f32>| value.map(f64::from);
     [
@@ -163,6 +164,10 @@ pub fn sample_values(sample: &Sample) -> [Option<f64>; 12] {
         Some(sample.disk_write_bps / 1_048_576.0),
         Some(sample.net_down_bps / 1024.0),
         Some(sample.net_up_bps / 1024.0),
+        sample
+            .cpu_temp
+            .filter(|t| t.is_sensor())
+            .map(|t| f64::from(t.celsius)),
     ]
 }
 
@@ -281,6 +286,9 @@ pub fn describe(summary: &Summary) -> String {
     if let Some(temp) = summary.stat("gpu_temp_c").filter(|s| s.count > 0) {
         details.push(format!("température GPU max {:.0} °C", temp.maximum));
     }
+    if let Some(temp) = summary.stat("cpu_temp_c").filter(|s| s.count > 0) {
+        details.push(format!("température CPU max {:.0} °C", temp.maximum));
+    }
     if !details.is_empty() {
         text.push_str(" : ");
         text.push_str(&details.join(", "));
@@ -307,7 +315,7 @@ impl CsvRecorder {
             writer: None,
             started: None,
             rows: 0,
-            stats: vec![RunningStat::default(); 12],
+            stats: vec![RunningStat::default(); 13],
         }
     }
 
@@ -340,7 +348,7 @@ impl CsvRecorder {
         self.path = Some(path.clone());
         self.started = Some(Instant::now());
         self.rows = 0;
-        self.stats = vec![RunningStat::default(); 12];
+        self.stats = vec![RunningStat::default(); 13];
         Ok(path)
     }
 
@@ -411,6 +419,26 @@ mod tests {
                 .as_nanos()
         );
         std::env::temp_dir().join(unique)
+    }
+
+    #[test]
+    fn csv_temperature_cpu_seulement_avec_capteur() {
+        use crate::cpu_temp::{CpuTemp, TempSource};
+        let mut s = sample(10.0);
+        assert_eq!(COLUMNS.len(), sample_values(&s).len() + 1);
+        assert_eq!(csv_line(&s).split(',').count(), COLUMNS.len());
+        assert_eq!(COLUMNS.last(), Some(&"cpu_temp_c"));
+        assert_eq!(csv_line(&s).split(',').next_back(), Some(""));
+        s.cpu_temp = Some(CpuTemp {
+            celsius: 44.6,
+            source: TempSource::Acpi,
+        });
+        assert_eq!(csv_line(&s).split(',').next_back(), Some(""));
+        s.cpu_temp = Some(CpuTemp {
+            celsius: 44.6,
+            source: TempSource::Sensor,
+        });
+        assert_eq!(csv_line(&s).split(',').next_back(), Some("45"));
     }
 
     #[test]

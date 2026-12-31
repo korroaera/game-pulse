@@ -16,7 +16,7 @@ use crate::sensors::GpuInfo;
 const REBUILD_EVERY: Duration = Duration::from_secs(5);
 
 #[cfg(windows)]
-mod sys {
+pub(crate) mod sys {
     #[link(name = "pdh")]
     unsafe extern "system" {
         pub fn PdhOpenQueryW(source: *const u16, user: usize, query: *mut isize) -> u32;
@@ -194,13 +194,13 @@ pub fn pick_main_adapter(adapters: &[AdapterInfo]) -> Option<&AdapterInfo> {
 }
 
 #[cfg(windows)]
-fn wide(text: &str) -> Vec<u16> {
+pub(crate) fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
 /// Lit tous les éléments d'un compteur à jokers (nom d'instance, valeur).
 #[cfg(windows)]
-fn read_counter(counter: isize) -> Vec<Reading> {
+pub(crate) fn read_counter(counter: isize) -> Vec<Reading> {
     const PDH_FMT_DOUBLE: u32 = 0x0000_0200;
     const PDH_MORE_DATA: u32 = 0x8000_07D2;
     if counter == 0 {

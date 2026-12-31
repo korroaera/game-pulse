@@ -5,6 +5,8 @@
 use std::collections::HashMap;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
+use crate::cpu_temp::CpuTemp;
+
 use nvml_wrapper::Nvml;
 use nvml_wrapper::enum_wrappers::device::{Clock, TemperatureSensor};
 use sysinfo::{Networks, ProcessRefreshKind, ProcessesToUpdate, System};
@@ -65,6 +67,8 @@ pub struct Sample {
     /// Nom de la carte réseau principale (ex. « Ethernet »).
     pub net_name: Option<String>,
     pub gpu: Option<GpuInfo>,
+    /// Température du processeur (outil de capteurs ou zone ACPI).
+    pub cpu_temp: Option<CpuTemp>,
     /// `None` = le classement n'a pas été recalculé à ce tour.
     pub top: Option<Vec<ProcInfo>>,
 }
@@ -186,6 +190,15 @@ pub fn diagnose(sample: &Sample) -> Vec<String> {
         .is_some_and(|pct| pct >= 92.0)
     {
         notes.push("Mémoire vidéo presque pleine : baisse la qualité des textures.".to_string());
+    }
+    if let Some(cpu) = sample
+        .cpu_temp
+        .filter(|t| t.is_sensor() && t.celsius >= 90.0)
+    {
+        notes.push(format!(
+            "Processeur très chaud ({} °C) : vérifie le refroidissement.",
+            cpu.celsius as i32
+        ));
     }
     if let Some(temp) = gpu.and_then(|g| g.temp_c) {
         if temp >= 83.0 {
@@ -586,6 +599,32 @@ mod tests {
         let mut s = sample();
         s.gpu.as_mut().unwrap().temp_c = Some(88.0);
         assert!(diagnose(&s).iter().any(|n| n.contains("chaude")));
+    }
+
+    #[test]
+    fn diagnostic_processeur_tres_chaud() {
+        use crate::cpu_temp::{CpuTemp, TempSource};
+        let mut s = Sample::default();
+        s.cpu_temp = Some(CpuTemp {
+            celsius: 95.0,
+            source: TempSource::Sensor,
+        });
+        assert!(
+            diagnose(&s)
+                .iter()
+                .any(|n| n.contains("Processeur très chaud"))
+        );
+        // Une zone ACPI n'est pas la température du processeur : pas d'alerte.
+        s.cpu_temp = Some(CpuTemp {
+            celsius: 95.0,
+            source: TempSource::Acpi,
+        });
+        assert!(diagnose(&s).is_empty());
+        s.cpu_temp = Some(CpuTemp {
+            celsius: 70.0,
+            source: TempSource::Sensor,
+        });
+        assert!(diagnose(&s).is_empty());
     }
 
     #[test]

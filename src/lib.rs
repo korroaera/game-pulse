@@ -1,6 +1,7 @@
 //! Game Pulse : moniteur de performances pour joueurs (Windows).
 
 pub mod app;
+pub mod cpu_temp;
 pub mod display;
 pub mod fans;
 pub mod gpu_generic;

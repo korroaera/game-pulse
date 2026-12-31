@@ -24,13 +24,14 @@ Il répond à la question : **« qu'est-ce qui fait ramer mon jeu ? »**
 8. [Réseau](#réseau)
 9. [Enregistrer une session (REC)](#enregistrer-une-session-rec)
 10. [Ventilateur de la carte graphique](#ventilateur-de-la-carte-graphique)
-11. [Overlay](#overlay)
-12. [Réglages sauvegardés](#réglages-sauvegardés)
-13. [Vie privée](#vie-privée)
-14. [Limites connues](#limites-connues)
-15. [Compiler le programme soi-même](#compiler-le-programme-soi-même)
-16. [Organisation du code](#organisation-du-code)
-17. [Historique et licence](#historique-et-licence)
+11. [Température du processeur](#température-du-processeur)
+12. [Overlay](#overlay)
+13. [Réglages sauvegardés](#réglages-sauvegardés)
+14. [Vie privée](#vie-privée)
+15. [Limites connues](#limites-connues)
+16. [Compiler le programme soi-même](#compiler-le-programme-soi-même)
+17. [Organisation du code](#organisation-du-code)
+18. [Historique et licence](#historique-et-licence)
 
 ## Installation et lancement
 
@@ -76,8 +77,8 @@ Le processeur, la mémoire, le réseau, le disque et les processus fonctionnent 
 | **Courbes des 2 dernières minutes** | CPU, GPU et RAM. Les courbes glissent en continu vers la gauche. |
 | **Graphique réseau** | Débit reçu et envoyé de la carte réseau principale, comme le Gestionnaire des tâches (voir [Réseau](#réseau)). |
 | **Top processus** | Les programmes qui consomment le plus de processeur, avec leur mémoire. Les processus du même nom sont regroupés (par exemple « chrome (12) »). |
-| **7 indicateurs** | Puissance, fréquence et ventilateur de la carte graphique, fréquence du processeur, débit du disque, débit réseau reçu et envoyé. |
-| **Diagnostic** | Une phrase en français qui explique ce qui limite les performances : carte graphique à fond, processeur qui freine la carte graphique, mémoire pleine, mémoire vidéo pleine, carte trop chaude. |
+| **7 indicateurs** | Puissance, fréquence et ventilateur de la carte graphique, température du processeur (voir [Température du processeur](#température-du-processeur)), débit du disque, débit réseau reçu et envoyé. La fréquence du processeur est écrite sous la jauge CPU. |
+| **Diagnostic** | Une phrase en français qui explique ce qui limite les performances : carte graphique à fond, processeur qui freine la carte graphique, mémoire pleine, mémoire vidéo pleine, carte ou processeur trop chaud. |
 
 Les mesures sont prises **4 fois par seconde**. La carte graphique et le classement des processus sont lus dans des tâches séparées, pour ne jamais ralentir l'affichage.
 
@@ -171,7 +172,7 @@ Le graphique réseau reprend le principe de l'onglet Ethernet du Gestionnaire de
 
 Le bouton **REC** écrit une ligne par seconde dans `Documents\GamePulse\session_AAAAMMJJ_HHMMSS.csv`. À l'arrêt, un résumé s'affiche en bas (durée, charge moyenne du processeur et de la carte graphique, température maximale).
 
-Colonnes du fichier : `heure`, `cpu_pct`, `ram_pct`, `gpu_pct`, `gpu_temp_c`, `vram_mo`, `gpu_watts`, `gpu_mhz`, `ventilo_pct`, `disque_lecture_mo_s`, `disque_ecriture_mo_s`, `reseau_recu_ko_s`, `reseau_envoye_ko_s`. Le séparateur est la virgule et les décimales sont des points, donc le fichier s'ouvre dans Excel, LibreOffice ou n'importe quel outil de données.
+Colonnes du fichier : `heure`, `cpu_pct`, `ram_pct`, `gpu_pct`, `gpu_temp_c`, `vram_mo`, `gpu_watts`, `gpu_mhz`, `ventilo_pct`, `disque_lecture_mo_s`, `disque_ecriture_mo_s`, `reseau_recu_ko_s`, `reseau_envoye_ko_s`, `cpu_temp_c` (vide sauf si un outil de capteurs donne la vraie température du processeur, voir plus bas). Le séparateur est la virgule et les décimales sont des points, donc le fichier s'ouvre dans Excel, LibreOffice ou n'importe quel outil de données.
 
 ## Ventilateur de la carte graphique
 
@@ -200,9 +201,29 @@ La page **Ventilateurs** du menu (bouton à trois traits) permet de régler la v
 
 Selon la carte et le pilote, le réglage peut être refusé : Game Pulse l'indique alors par un message.
 
+## Température du processeur
+
+Windows ne donne pas la température des cœurs du processeur sans un pilote spécial, qui demande les droits administrateur. Game Pulse n'installe aucun pilote. Il utilise deux sources, dans cet ordre :
+
+| Source | Ce que tu vois | Précision |
+|---|---|---|
+| **Un outil de capteurs déjà lancé** : LibreHardwareMonitor ou OpenHardwareMonitor | `45 °C`, case **TEMP CPU** | La vraie température du processeur (« CPU Package » chez Intel, « Tctl/Tdie » chez AMD). |
+| **Les zones thermiques ACPI de Windows** (rien à installer) | `~30 °C`, case **TEMP ACPI** | **Approximative** : c'est la température d'une zone de la carte mère ou du boîtier, pas des cœurs. Sur beaucoup de PC de bureau, elle ne bouge presque pas. |
+
+Le signe **~** et le mot **ACPI** rappellent que cette valeur n'est pas celle du processeur.
+
+**Pour avoir la vraie température**
+1. Télécharge [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) (libre et gratuit) et lance-le **en administrateur** (il en a besoin pour lire le processeur).
+2. Dans son menu **Options**, ouvre **Remote Web Server** et clique sur **Run** (port 8085, le réglage par défaut).
+3. Laisse-le ouvert. Game Pulse le repère tout seul (au bout de 10 secondes au plus) et passe en **TEMP CPU**. Si tu fermes l'outil, Game Pulse revient à la valeur ACPI.
+
+Où la température apparaît : sous la jauge CPU (à côté de la fréquence), dans la case de la température, dans l'overlay, et dans le fichier CSV (seulement pour la vraie température). Avec un outil de capteurs, le diagnostic prévient à partir de **90 °C**.
+
+Game Pulse ne se connecte qu'à `127.0.0.1` (ton propre PC) pour parler à l'outil de capteurs : rien ne sort de l'ordinateur.
+
 ## Overlay
 
-Un petit affichage transparent qui reste au-dessus de tout : CPU, GPU (charge et température), RAM, mémoire vidéo et débit réseau reçu. **Glisse-le** pour le déplacer et **double-clique** dessus pour le fermer. Sa position est retenue.
+Un petit affichage transparent qui reste au-dessus de tout : CPU (charge et température), GPU (charge et température), RAM, mémoire vidéo et débit réseau reçu. **Glisse-le** pour le déplacer et **double-clique** dessus pour le fermer. Sa position est retenue.
 
 Il s'affiche au-dessus des jeux en **fenêtré** et en **plein écran fenêtré** (« sans bordure »). Il ne peut pas s'afficher au-dessus du plein écran « exclusif » : c'est une limite de Windows.
 
@@ -217,7 +238,7 @@ Tout reste sur ton PC. Le programme **n'envoie rien sur internet**, ne demande *
 ## Limites connues
 
 - **Carte graphique** : NVIDIA complète (via NVML, installé avec les pilotes). Pour AMD, Intel et les autres, seules la charge et la mémoire vidéo sont mesurées, par les compteurs de Windows ; je n'ai pu essayer que sur une carte NVIDIA, la lecture AMD/Intel est testée par des essais sur des données types, pas sur du vrai matériel AMD ou Intel.
-- **Température du processeur** : Windows ne la donne pas simplement, elle n'est donc pas affichée.
+- **Température du processeur** : la vraie valeur demande LibreHardwareMonitor ou OpenHardwareMonitor lancé en administrateur (voir [Température du processeur](#température-du-processeur)). Sans eux, seule la zone ACPI de Windows est affichée, qui est approximative. La lecture de ces outils est testée avec des données types et un faux serveur local, pas avec le vrai logiciel.
 - **FPS** : non disponibles dans cette version.
 - **Disque** : le débit est estimé en additionnant les lectures et écritures des processus. Il peut différer légèrement du Gestionnaire des tâches.
 - **Réseau** : un seul adaptateur est affiché (le principal).
@@ -247,6 +268,7 @@ L'icône se redessine avec `powershell -ExecutionPolicy Bypass -File assets\make
 | Fichier | Rôle |
 |---|---|
 | `src/sensors.rs` | Mesures : processeur, mémoire, réseau, processus, carte NVIDIA (NVML), diagnostic. |
+| `src/cpu_temp.rs` | Température du processeur : outil de capteurs sur ce PC, sinon zones ACPI de Windows. |
 | `src/gpu_generic.rs` | Carte graphique AMD, Intel et autres : charge et mémoire par les compteurs Windows. |
 | `src/sampler.rs` | Tâches de mesure en arrière-plan (rapide, carte graphique, processus). |
 | `src/history.rs` | Historique horodaté des courbes et enregistrement CSV. |
@@ -257,7 +279,7 @@ L'icône se redessine avec `powershell -ExecutionPolicy Bypass -File assets\make
 | `src/app.rs` | La fenêtre : barre de titre, panneaux, raccourcis, overlay. |
 | `src/settings.rs` | Lecture et écriture des réglages. |
 
-Le projet compte plus de 80 tests automatiques (`cargo test`) : mesures, historique, CSV, réglages, contraste des thèmes, et placement de **chaque vue à plusieurs tailles de fenêtre** (aucune carte ne sort de la zone ni ne chevauche une autre).
+Le projet compte plus de 120 tests automatiques (`cargo test`) : mesures, historique, CSV, réglages, contraste des thèmes, et placement de **chaque vue à plusieurs tailles de fenêtre** (aucune carte ne sort de la zone ni ne chevauche une autre).
 
 ## Historique et licence
 

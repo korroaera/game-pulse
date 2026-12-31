@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use crate::cpu_temp::{CpuTemp, CpuTempReader};
 use crate::gpu_generic::WindowsGpu;
 use crate::sensors::Sample;
 use crate::sensors::{FastCollector, GpuInfo, GpuReader, ProcSnapshot, ProcessCollector};
@@ -48,6 +49,22 @@ impl Sampler {
         let (tx, rx) = mpsc::channel::<Sample>();
         let gpu_latest: Arc<Mutex<Option<GpuInfo>>> = Arc::new(Mutex::new(None));
         let procs_latest: Arc<Mutex<Option<ProcSnapshot>>> = Arc::new(Mutex::new(None));
+        let cpu_temp_latest: Arc<Mutex<Option<CpuTemp>>> = Arc::new(Mutex::new(None));
+
+        {
+            let stop = stop.clone();
+            let latest = cpu_temp_latest.clone();
+            thread::spawn(move || {
+                let mut reader = CpuTempReader::new();
+                while !stop.load(Ordering::Relaxed) {
+                    let temp = reader.read();
+                    if let Ok(mut slot) = latest.lock() {
+                        *slot = temp;
+                    }
+                    sleep_unless_stopped(&stop, Duration::from_millis(1000));
+                }
+            });
+        }
 
         {
             let stop = stop.clone();
@@ -102,6 +119,7 @@ impl Sampler {
                     let started = Instant::now();
                     let mut sample = collector.sample();
                     sample.gpu = gpu_latest.lock().ok().and_then(|slot| slot.clone());
+                    sample.cpu_temp = cpu_temp_latest.lock().ok().and_then(|slot| *slot);
                     let fresh = procs_latest.lock().ok().and_then(|mut slot| slot.take());
                     if let Some(snapshot) = fresh {
                         disk = (snapshot.disk_read_bps, snapshot.disk_write_bps);
