@@ -13,7 +13,9 @@
 
 Les programmes téléchargeables des anciennes versions affichent encore leur ancien numéro dans leurs propriétés (le fichier n'a pas été refabriqué).
 
-## v1.0.1
+## v1.1.0
+
+(Cette version a été publiée un court instant sous le numéro 1.0.1, puis renumérotée 1.1.0.)
 
 **Correction : cartes AMD, Intel et autres**
 - Avec une carte qui n'est pas NVIDIA, la **fréquence**, la **température**, le **ventilateur** et la **puissance** restaient vides (« N/A »). Elles sont maintenant lues par l'interface de Windows que le Gestionnaire des tâches utilise (D3DKMT), pour toutes les marques : température et fréquence du cœur (jauge « TEMP GPU », case « FRÉQ. GPU », overlay), vitesse du ventilateur en %, et puissance en % de la puissance maximale de la carte (case « PUISSANCE GPU », écrite « 21 % TDP »). Chaque mesure n'apparaît que si le pilote de la carte la fournit.

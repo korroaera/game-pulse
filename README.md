@@ -69,6 +69,15 @@ certutil -hashfile GamePulse-Setup.exe SHA256
 | **Aucune détectée** | Le processeur, la mémoire, le réseau, le disque et les processus fonctionnent quand même. |
 
 Le processeur, la mémoire, le réseau, le disque et les processus fonctionnent avec n'importe quel matériel.
+
+### Mises à jour
+
+- **Rythme** : une mise à jour est prévue **toutes les 2 semaines, le dimanche à 16 h**.
+- **Si le numéro de version est le même que la fois d'avant, c'est qu'aucun problème n'a été détecté.**
+- **Un problème ?** N'hésite pas à le signaler dans l'onglet [Issues](https://github.com/korroaera/game-pulse/issues) du dépôt (décris ce que tu as vu, ta carte graphique et ta version de Windows). En cas d'urgence, le problème sera corrigé **dans la journée**.
+- **Être prévenu d'une nouvelle version** : sur la page du dépôt, clique sur **Watch → Custom → Releases** : GitHub t'envoie une notification à chaque nouvelle version.
+- **Mettre à jour** : télécharge le nouvel installateur et lance-le par-dessus l'ancienne version, tes réglages sont conservés. Rien d'autre à installer : ni Python, ni Rust, ni aucune autre bibliothèque.
+
 ## Ce que le programme affiche
 
 | Élément | Contenu |
