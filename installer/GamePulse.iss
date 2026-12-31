@@ -1,7 +1,7 @@
 ﻿; Installateur de Game Pulse (Inno Setup).
-; Compiler : ISCC.exe /DAppVersion=1.3.0 installer\GamePulse.iss  (après avoir mis GamePulse.exe dans dist\)
+; Compiler : ISCC.exe /DAppVersion=1.3.1 installer\GamePulse.iss  (après avoir mis GamePulse.exe dans dist\)
 #ifndef AppVersion
-  #define AppVersion "1.3.0"
+  #define AppVersion "1.3.1"
 #endif
 
 [Setup]

@@ -112,6 +112,8 @@ pub fn remove_shadow(window: isize) -> bool {
 /// La bibliothèque de fenêtres décale la zone de dessin d'un pixel vers le bas pour conserver
 /// l'ombre Windows ; la rangée du haut reste alors vide et apparaît comme une ligne noire.
 /// Quand la fenêtre n'est pas agrandie, on répond « zone de dessin = fenêtre entière ».
+///
+/// Le cadre n'est jamais repeint (messages WM_NCPAINT et WM_NCACTIVATE) : la fenêtre dessine tout elle-même.
 #[cfg(windows)]
 unsafe extern "system" fn keep_full_client_area(
     window: isize,
@@ -122,10 +124,20 @@ unsafe extern "system" fn keep_full_client_area(
     _data: usize,
 ) -> isize {
     const WM_NCCALCSIZE: u32 = 0x0083;
+    const WM_NCPAINT: u32 = 0x0085;
+    const WM_NCACTIVATE: u32 = 0x0086;
     // SAFETY : appels Windows simples avec les valeurs reçues de Windows.
     unsafe {
         if message == WM_NCCALCSIZE && wparam != 0 && sys::IsZoomed(window) == 0 {
             return 0;
+        }
+        // Aucun cadre à repeindre : évite qu'un liseré clair apparaisse quand la fenêtre gagne ou perd le focus.
+        if message == WM_NCPAINT {
+            return 0;
+        }
+        if message == WM_NCACTIVATE {
+            // lparam = -1 : Windows ne repeint pas le cadre pour montrer l'état actif ou inactif.
+            return sys::DefSubclassProc(window, message, wparam, -1);
         }
         sys::DefSubclassProc(window, message, wparam, lparam)
     }

@@ -13,6 +13,14 @@
 
 Les programmes téléchargeables des anciennes versions affichent encore leur ancien numéro dans leurs propriétés (le fichier n'a pas été refabriqué).
 
+## v1.3.1
+
+**Correction : liseré blanc et boutons Windows qui apparaissaient autour des fenêtres**
+- Quand on cliquait sur l'overlay ou sur la fenêtre, ou qu'on cliquait ailleurs, des éléments blancs pouvaient apparaître sur les bords, avec la croix et le « – » de Windows en haut à droite, comme sur une fenêtre ordinaire. Ces fenêtres sans bordure gardent en réalité un cadre Windows invisible, que Windows repeignait à chaque changement de focus. Le programme interdit maintenant ce repeint (messages `WM_NCPAINT` et `WM_NCACTIVATE`), pour l'overlay et pour la fenêtre principale.
+
+**Vérifié** : sur le PC de test, avec l'overlay et la fenêtre principale réduite (comme en jeu), 50 changements de focus de suite avec une capture d'écran à 20, 40, 80, 150 et 250 ms après chacun. Version 1.3.0 : du blanc apparaît hors de l'overlay dans **27 changements sur 50**. Version 1.3.1 : **0 sur 50**. Le glisser de l'overlay, le changement de taille (touches + et -), les raccourcis clavier et la position de l'overlay fonctionnent comme avant.
+**Non vérifié** : je n'ai pas vu moi-même la croix et le « – » en haut à droite (seulement les pixels blancs) ; ils viennent très probablement du même cadre. Le test de la fenêtre principale ne peut pas compter les pixels blancs à l'intérieur (ses graphiques bougent en permanence) : seule la zone autour de la fenêtre est mesurée (252 pixels blancs avec la 1.3.0, 0 avec la 1.3.1).
+
 ## v1.3.0
 
 **Nouveau : Game Pulse prévient quand une nouvelle version existe, et se met à jour en un clic**
