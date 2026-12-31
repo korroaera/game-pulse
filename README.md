@@ -76,7 +76,9 @@ Le processeur, la mémoire, le réseau, le disque et les processus fonctionnent 
 - **Si le numéro de version est le même que la fois d'avant, c'est qu'aucun problème n'a été détecté.**
 - **Un problème ?** N'hésite pas à le signaler dans l'onglet [Issues](https://github.com/korroaera/game-pulse/issues) du dépôt (décris ce que tu as vu, ta carte graphique et ta version de Windows). En cas d'urgence, le problème sera corrigé **dans la journée**.
 - **Être prévenu d'une nouvelle version** : sur la page du dépôt, clique sur **Watch → Custom → Releases** : GitHub t'envoie une notification à chaque nouvelle version.
-- **Mettre à jour** : télécharge le nouvel installateur et lance-le par-dessus l'ancienne version, tes réglages sont conservés. Rien d'autre à installer : ni Python, ni Rust, ni aucune autre bibliothèque.
+- **Mettre à jour (depuis la 1.3.0)** : Game Pulse prévient tout seul. Quand une version plus récente existe, un bouton **MISE À JOUR x.y.z** apparaît dans la barre du bas (ou touche **U**). Un clic : le programme télécharge l'installateur, **vérifie son empreinte SHA-256**, se ferme, installe la nouvelle version en silencieux (tes réglages sont conservés) et se rouvre. Dans le menu (bouton à trois traits), **VÉRIFIER LES MISES À JOUR** cherche tout de suite, et **VÉRIF. AUTO** active ou coupe la recherche automatique.
+- **Version portable** : elle te prévient aussi, mais le bouton ouvre la page de téléchargement au lieu d'installer (elle ne s'installe pas toute seule).
+- **Avec une version plus ancienne que la 1.3.0** : elle ne sait pas se mettre à jour. Télécharge une fois le nouvel installateur et lance-le par-dessus : les mises à jour suivantes se feront depuis le programme. Rien d'autre à installer : ni Python, ni Rust, ni aucune autre bibliothèque.
 
 ## Ce que le programme affiche
 
@@ -104,7 +106,7 @@ Les mesures sont prises **4 fois par seconde**. La carte graphique et le classem
 | **ÉPINGLER** | Garde la fenêtre principale au premier plan, au-dessus des autres. |
 | **OVERLAY** | Affiche ou cache le petit affichage transparent qui reste au-dessus du jeu. |
 | **REC** | Démarre ou arrête l'enregistrement d'une session dans un fichier CSV. |
-| **Trois traits** (à gauche du logo) | Ouvre le menu des pages : **Tableau de bord** (l'affichage habituel) et **Ventilateurs** (contrôle du ventilateur de la carte graphique, voir plus bas). |
+| **Trois traits** (à gauche du logo) | Ouvre le menu des pages : **Tableau de bord** (l'affichage habituel) et **Ventilateurs** (contrôle du ventilateur de la carte graphique, voir plus bas). Il contient aussi **Vérifier les mises à jour** et **Vérif. auto : oui/non** (voir [Mises à jour](#mises-à-jour)). |
 | **—** et **✕** | Réduire et fermer. |
 | **SESSIONS** (en bas) | Ouvre le dossier des enregistrements. |
 
@@ -124,6 +126,7 @@ La fenêtre n'a pas de bordure Windows : fais-la glisser par la barre du haut et
 | **P** | Épingler / désépingler |
 | **O** | Afficher / cacher l'overlay |
 | **R** | Démarrer / arrêter l'enregistrement |
+| **U** | Mise à jour : installe la nouvelle version proposée, ou cherche s'il y en a une |
 | **Échap** | Fermer le panneau ouvert |
 
 ## Les 18 thèmes
@@ -254,17 +257,20 @@ Il s'affiche au-dessus des jeux en **fenêtré** et en **plein écran fenêtré*
 
 ## Réglages sauvegardés
 
-Le programme retient dans `%APPDATA%\GamePulse\settings.json` : le thème, la vue, la taille, la fluidité, l'épinglage, l'overlay et la position des fenêtres. Un fichier absent ou abîmé est remplacé par les valeurs par défaut ; le fichier d'une ancienne version est lu sans problème.
+Le programme retient dans `%APPDATA%\GamePulse\settings.json` : le thème, la vue, la taille, la fluidité, l'épinglage, l'overlay, la position des fenêtres et le choix de la vérification automatique des mises à jour. Un fichier absent ou abîmé est remplacé par les valeurs par défaut ; le fichier d'une ancienne version est lu sans problème.
 
 ## Vie privée
 
-Tout reste sur ton PC. Le programme **n'envoie rien sur internet**, ne demande **aucun compte** et ne lit que les compteurs de ton ordinateur. Les enregistrements sont dans `Documents\GamePulse` et les réglages dans `%APPDATA%\GamePulse`.
+Tes mesures, tes enregistrements et tes réglages restent sur ton PC : le programme ne demande **aucun compte** et n'envoie **aucune donnée** vous concernant. Les enregistrements sont dans `Documents\GamePulse` et les réglages dans `%APPDATA%\GamePulse`.
+
+**Une seule connexion internet : la vérification des mises à jour** (depuis la version 1.3.0). Au démarrage, puis toutes les 12 heures, le programme demande à GitHub (`api.github.com`) quelle est la dernière version. GitHub voit alors, comme pour n'importe quel site, l'adresse IP de ton PC et le nom « GamePulse/numéro de version » ; rien d'autre n'est envoyé. Tu peux désactiver cette vérification dans le menu (bouton à trois traits) : **VÉRIF. AUTO : NON**. Rien n'est jamais téléchargé ni installé sans ton clic sur le bouton « MISE À JOUR ».
 
 ## Limites connues
 
 - **Carte graphique** : NVIDIA complète (via NVML, installé avec les pilotes). Pour AMD, Intel et les autres, la charge et la mémoire vidéo viennent des compteurs de Windows, et la température, la fréquence, le ventilateur et la puissance de l'interface de Windows (D3DKMT) : **seulement si le pilote les fournit**. Cette interface est vérifiée sur une carte NVIDIA (mêmes valeurs que `nvidia-smi`), mais je n'ai **aucune carte AMD ni Intel** pour l'essayer : sur ces cartes, il est possible que certaines mesures restent « N/A ». Le **réglage du ventilateur** n'existe que pour NVIDIA : pour AMD ou Intel il faudrait utiliser les bibliothèques du fabricant, et je n'écris pas dans une carte que je ne peux pas tester.
 - **Température du processeur** : la vraie valeur demande LibreHardwareMonitor ou OpenHardwareMonitor lancé en administrateur (voir [Température du processeur](#température-du-processeur)). Sans eux, seule la zone ACPI de Windows est affichée, qui est approximative. La lecture de ces outils est testée avec des données types et un faux serveur local, pas avec le vrai logiciel.
 - **Mémoire vive** : la génération (DDR, DDR2, DDR3, DDR4, DDR5) et la vitesse viennent de la description du PC (SMBIOS), lue sans droits administrateur. Certains PC (machines virtuelles, ordinateurs portables) ne la donnent pas : le nom de la mémoire est alors masqué. La vitesse affichée est celle utilisée, qui peut être plus basse que celle écrite sur les barrettes.
+- **Mises à jour** : l'installateur n'est pas signé numériquement (Windows peut afficher un avertissement) ; le programme contrôle son empreinte SHA-256 avant de le lancer, mais cela protège d'un fichier abîmé, pas d'un compte GitHub piraté. La recherche et le téléchargement sont testés sur le vrai GitHub, et l'installation en silencieux avec réouverture est testée sur le PC de test (Windows 10) ; je n'ai pas pu l'essayer sur Windows 11 ni derrière un proxy d'entreprise.
 - **FPS** : non disponibles dans cette version.
 - **Disque** : le débit est estimé en additionnant les lectures et écritures des processus. Il peut différer légèrement du Gestionnaire des tâches.
 - **Réseau** : un seul adaptateur est affiché (le principal).

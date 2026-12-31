@@ -21,11 +21,12 @@ use crate::sensors::{
 };
 use crate::settings::{self, Settings};
 use crate::theme::{self, THEMES, Theme, load_color, temp_color, with_alpha};
+use crate::updater::{self, UpdateState, Updates};
 use crate::widgets::{
     Axis, Gauge, GraphSeries, GraphView, Pill, WinIcon, bold, draw_card, draw_cell_frame,
     draw_chip, draw_fps_cell, draw_gauge, draw_graph, draw_layout_thumbnail, draw_popup_panel,
-    draw_process_list, draw_size_cell, draw_spaced, draw_theme_swatch, font, gradient_background,
-    icon_button, pill_button, pill_width, text_width,
+    draw_process_list, draw_size_cell, draw_spaced, draw_theme_swatch, fit_font, font,
+    gradient_background, icon_button, pill_button, pill_width, text_width,
 };
 use crate::window_fx;
 use crate::{APP_NAME, VERSION};
@@ -89,6 +90,7 @@ enum Action {
     Close,
     Sessions,
     Menu,
+    Update,
 }
 
 /// Page affichée dans la fenêtre, choisie dans le menu à gauche (bouton à trois traits).
@@ -194,6 +196,8 @@ pub struct GamePulse {
     fan_note: String,
     /// Le programme tourne avec les droits administrateur.
     elevated: bool,
+    /// Verification des mises a jour, telechargement et installation.
+    updates: Updates,
 }
 
 impl GamePulse {
@@ -261,6 +265,7 @@ impl GamePulse {
             fan_tick: Instant::now(),
             fan_note: String::new(),
             elevated: fans::is_elevated(),
+            updates: Updates::new(),
         }
     }
 
@@ -405,6 +410,46 @@ impl GamePulse {
         }
     }
 
+    /// Clic sur le bouton de mise a jour (ou touche U) : installe la version proposee,
+    /// ou cherche une nouvelle version s'il n'y en a pas.
+    fn update_action(&mut self, ctx: &egui::Context) {
+        match self.updates.state() {
+            UpdateState::Available(_) => {
+                if updater::is_installed() {
+                    self.updates.start_download(ctx);
+                } else {
+                    // Version portable : elle ne s'installe pas toute seule, on ouvre la page de la version.
+                    let url = self.updates.page_url().to_string();
+                    let _ = std::process::Command::new("explorer").arg(url).spawn();
+                    self.updates.set_notice(
+                        "Page de la nouvelle version ouverte : télécharge GamePulse-Portable.exe.",
+                    );
+                }
+            }
+            UpdateState::None => self.updates.start_check(ctx, true),
+            _ => {}
+        }
+    }
+
+    /// Verifications automatiques ; lance l'installateur quand il est telecharge et verifie.
+    fn tick_updates(&mut self, ctx: &egui::Context) {
+        let auto = self.settings.check_updates && self.selftest.is_none();
+        self.updates.tick(ctx, auto);
+        if let Some(path) = self.updates.take_ready() {
+            if updater::dry_run() {
+                self.updates.dry_run_done();
+            } else {
+                match updater::launch_installer(&path) {
+                    Ok(()) => {
+                        self.save_settings();
+                        ctx.send_viewport_cmd(ViewportCommand::Close);
+                    }
+                    Err(error) => self.updates.launch_failed(error.to_string()),
+                }
+            }
+        }
+    }
+
     fn apply_choice(&mut self, choice: Choice, ctx: &egui::Context) {
         match choice {
             Choice::Theme(key) => self.set_theme(key),
@@ -506,6 +551,9 @@ impl GamePulse {
         }
         if typed(Key::R) {
             self.toggle_recording();
+        }
+        if typed(Key::U) {
+            self.update_action(ctx);
         }
         if typed(Key::Plus) || typed(Key::Equals) {
             self.step_size(1, ctx);
@@ -1030,6 +1078,48 @@ impl GamePulse {
         }
 
         let mut right_edge = button.min.x - 14.0;
+        let update_label = match self.updates.state() {
+            UpdateState::Available(info) => Some((format!("MISE À JOUR {}", info.version), true)),
+            UpdateState::Downloading(_, percent) => {
+                Some((format!("TÉLÉCHARGEMENT {percent} %"), false))
+            }
+            UpdateState::Ready(_) | UpdateState::Installing => {
+                Some(("INSTALLATION…".to_string(), false))
+            }
+            UpdateState::None => None,
+        };
+        if let Some((label, clickable)) = update_label {
+            let pill = Pill {
+                id: "update",
+                label: &label,
+                tooltip: if updater::is_installed() {
+                    "Télécharge et installe la nouvelle version (tes réglages sont conservés)"
+                } else {
+                    "Ouvre la page de la nouvelle version"
+                },
+                checked: true,
+                danger: false,
+                dot: false,
+            };
+            let w = pill_width(painter, &pill);
+            let rect = Rect::from_min_size(pos2(right_edge - w, cy - 15.0), vec2(w, 30.0));
+            if pill_button(ui, rect, theme, &pill).clicked() && clickable {
+                actions.push(Action::Update);
+            }
+            right_edge = rect.min.x - 14.0;
+        }
+        if let Some(text) = self.updates.notice() {
+            let galley = painter.layout(
+                text.to_string(),
+                font(12.0),
+                theme.accent,
+                bar.width() * 0.3,
+            );
+            let size = galley.size();
+            let pos = pos2(right_edge - size.x, cy - size.y / 2.0);
+            painter.galley(pos, galley, theme.accent);
+            right_edge = pos.x - 14.0;
+        }
         if !self.status.is_empty() {
             let galley = painter.layout(
                 self.status.clone(),
@@ -1068,7 +1158,8 @@ impl GamePulse {
         let item_gap = 8.0;
         let header = 26.0;
         let width = 250.0_f32.min((full.width() - 2.0 * layouts::MARGIN_X).max(120.0));
-        let height = pad * 2.0 + header + PAGES.len() as f32 * (item_height + item_gap) - item_gap;
+        let height =
+            pad * 2.0 + header + (PAGES.len() + 2) as f32 * (item_height + item_gap) - item_gap;
         let panel = Rect::from_min_size(
             pos2(full.min.x + layouts::MARGIN_X, title.max.y + 6.0),
             vec2(width, height),
@@ -1121,6 +1212,54 @@ impl GamePulse {
                 self.menu_open = false;
                 if changed {
                     self.apply_window_size(ctx);
+                }
+            }
+        }
+
+        // Deux lignes de plus : chercher une mise à jour, et choisir si la vérification est automatique.
+        let auto_label = format!(
+            "VÉRIF. AUTO : {}",
+            if self.settings.check_updates {
+                "OUI"
+            } else {
+                "NON"
+            }
+        );
+        let extras = ["VÉRIFIER LES MISES À JOUR".to_string(), auto_label];
+        for (offset, label) in extras.iter().enumerate() {
+            let index = PAGES.len() + offset;
+            let top = panel.min.y + pad + header + index as f32 * (item_height + item_gap);
+            let rect = Rect::from_min_size(
+                pos2(panel.min.x + pad, top),
+                vec2(width - 2.0 * pad, item_height),
+            );
+            let response = ui.interact(
+                rect,
+                ui.scope_id().with(("menu_item", index)),
+                Sense::click(),
+            );
+            let hovered = response.hovered();
+            if hovered {
+                ctx.set_cursor_icon(CursorIcon::PointingHand);
+            }
+            draw_card(painter, rect, theme, 11.0);
+            let label_font = fit_font(painter, label, 14.0, rect.width() - 32.0, 10.0);
+            bold(
+                painter,
+                pos2(rect.min.x + 16.0, rect.center().y),
+                Align2::LEFT_CENTER,
+                label,
+                label_font,
+                theme.text,
+            );
+            draw_cell_frame(painter, rect, theme, false, hovered);
+            if response.clicked() {
+                if offset == 0 {
+                    self.menu_open = false;
+                    self.updates.start_check(ctx, true);
+                } else {
+                    self.settings.check_updates = !self.settings.check_updates;
+                    self.save_settings();
                 }
             }
         }
@@ -1925,6 +2064,7 @@ impl eframe::App for GamePulse {
         let ctx = ui.ctx().clone();
         self.update_environment(&ctx);
         self.fan_watch();
+        self.tick_updates(&ctx);
         self.handle_keys(&ctx);
         let theme = self.theme;
         let now = now_unix();
@@ -1973,6 +2113,7 @@ impl eframe::App for GamePulse {
                 Action::Minimize => ctx.send_viewport_cmd(ViewportCommand::Minimized(true)),
                 Action::Close => ctx.send_viewport_cmd(ViewportCommand::Close),
                 Action::Sessions => self.open_folder(),
+                Action::Update => self.update_action(&ctx),
                 Action::Menu => {
                     self.menu_open = !self.menu_open;
                     if self.menu_open {
@@ -2127,7 +2268,9 @@ pub fn run(args: Vec<String>) -> i32 {
         });
     let selftest_mode = selftest.is_some();
     // Un double-clic de plus ne doit pas ouvrir une deuxième fenêtre : on ramène la première.
-    if !selftest_mode && !crate::instance::acquire(crate::instance::INSTANCE_NAME) {
+    // --multi : autorise une deuxieme fenetre (pour les controles, quand une autre est deja ouverte).
+    let multi = args.iter().any(|a| a == "--multi");
+    if !selftest_mode && !multi && !crate::instance::acquire(crate::instance::INSTANCE_NAME) {
         crate::instance::show_existing_window(APP_NAME);
         return 0;
     }
@@ -2141,6 +2284,18 @@ pub fn run(args: Vec<String>) -> i32 {
     // --overlay : ouvre l'overlay des le lancement (utile pour les controles).
     if args.iter().any(|a| a == "--overlay") {
         settings.overlay = true;
+    }
+    // --fake-version <numero> : fait comme si le programme avait ce numero (pour tester les mises a jour).
+    if let Some(version) = args
+        .iter()
+        .position(|a| a == "--fake-version")
+        .and_then(|i| args.get(i + 1))
+    {
+        updater::set_version_override(version.clone());
+    }
+    // --update-dry-run : telecharge et verifie l'installateur, sans le lancer.
+    if args.iter().any(|a| a == "--update-dry-run") {
+        updater::set_dry_run(true);
     }
     // --theme <nom> : force un thème dès le lancement (utile pour les contrôles).
     if let Some(key) = args

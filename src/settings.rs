@@ -20,6 +20,8 @@ pub struct Settings {
     pub overlay: bool,
     pub overlay_pos: Option<[i32; 2]>,
     pub window_pos: Option<[i32; 2]>,
+    /// Cherche une nouvelle version sur GitHub au demarrage (et toutes les 12 heures).
+    pub check_updates: bool,
 }
 
 impl Default for Settings {
@@ -33,6 +35,7 @@ impl Default for Settings {
             overlay: false,
             overlay_pos: None,
             window_pos: None,
+            check_updates: true,
         }
     }
 }
@@ -120,6 +123,7 @@ mod tests {
             overlay: true,
             overlay_pos: Some([10, 20]),
             window_pos: Some([5, 6]),
+            check_updates: false,
         };
         assert!(save(&settings, &path));
         assert_eq!(load(&path), settings);
@@ -163,6 +167,10 @@ mod tests {
         assert_eq!(loaded.layout, layouts::DEFAULT_LAYOUT);
         assert_eq!(loaded.size, display::DEFAULT_SIZE);
         assert!(!loaded.overlay);
+        assert!(
+            loaded.check_updates,
+            "la verification est activee par defaut"
+        );
         cleanup(&path);
     }
 

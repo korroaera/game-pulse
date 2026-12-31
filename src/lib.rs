@@ -14,6 +14,7 @@ pub mod sampler;
 pub mod sensors;
 pub mod settings;
 pub mod theme;
+pub mod updater;
 pub mod widgets;
 pub mod window_fx;
 

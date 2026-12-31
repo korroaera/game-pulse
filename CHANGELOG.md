@@ -13,6 +13,21 @@
 
 Les programmes téléchargeables des anciennes versions affichent encore leur ancien numéro dans leurs propriétés (le fichier n'a pas été refabriqué).
 
+## v1.3.0
+
+**Nouveau : Game Pulse prévient quand une nouvelle version existe, et se met à jour en un clic**
+- Au démarrage (puis toutes les 12 heures), le programme demande à GitHub quelle est la dernière version. S'il y en a une plus récente, un bouton **MISE À JOUR x.y.z** apparaît dans la barre du bas. Un clic (ou la touche **U**) : téléchargement de l'installateur, **vérification de son empreinte SHA-256** (et de sa taille), fermeture du programme, installation en silencieux (réglages conservés) et réouverture. Pendant le téléchargement, le bouton affiche le pourcentage.
+- Rien n'est téléchargé ni installé sans ce clic. Si l'empreinte attendue est introuvable ou différente, l'installation automatique est refusée.
+- La **version portable** prévient aussi, mais le bouton ouvre la page de téléchargement.
+- Dans le menu (bouton à trois traits) : **Vérifier les mises à jour** (recherche immédiate, avec une réponse même quand on est à jour) et **Vérif. auto : oui/non** (réglage mémorisé). C'est la seule connexion internet du programme ; elle n'envoie que ce que n'importe quel site voit (adresse IP, nom « GamePulse/numéro de version »).
+- Pas de nouvelle bibliothèque : tout passe par WinHTTP et le composant de chiffrement de Windows. L'installateur accepte un paramètre `/RELAUNCH=1` qui rouvre le programme après une installation silencieuse.
+- Options de contrôle cachées : `--fake-version <numéro>` (fait comme si le programme avait ce numéro), `--update-dry-run` (télécharge et vérifie sans installer), `--multi` (autorise une deuxième fenêtre).
+
+**Important** : seules les versions **1.3.0 et suivantes** savent se mettre à jour. Avec une version plus ancienne, il faut télécharger une fois le nouvel installateur et le lancer par-dessus ; les mises à jour suivantes se feront depuis le programme.
+
+**Vérifié** : lecture de la dernière version, téléchargement (4,2 Mo) et contrôle de l'empreinte sur le vrai GitHub ; bouton « MISE À JOUR » et lignes du menu affichés (lus à l'écran) ; téléchargement avec pourcentage dans le programme (mode test) ; 157 tests automatiques réussis (versions, lecture de la réponse GitHub, empreinte SHA-256 de Windows, ligne de commande de l'installateur, étapes de la mise à jour). L'installation en silencieux a été essayée dans un dossier d'essai séparé (autre identifiant, autre dossier, aucun raccourci), avec une instance de Game Pulse ouverte : elle est fermée automatiquement, la nouvelle version s'installe et Game Pulse se rouvre, en 5 secondes environ.
+**Non vérifié** : le tout premier vrai cycle (clic sur le bouton dans une 1.3.0 installée, vers une version publiée plus tard) ne pourra être vu qu'avec la prochaine version, car il n'en existe pas encore de plus récente ; Windows 11 ; un proxy d'entreprise ; une coupure de connexion en plein téléchargement sur le vrai réseau (les cas d'échec sont couverts par des tests, pas essayés en vrai) ; l'installateur n'est pas signé numériquement.
+
 ## v1.2.0
 
 **Nouveau : le modèle de la carte AMD et Intel s'affiche**

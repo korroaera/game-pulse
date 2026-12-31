@@ -1,7 +1,7 @@
 ﻿; Installateur de Game Pulse (Inno Setup).
-; Compiler : ISCC.exe /DAppVersion=1.2.0 installer\GamePulse.iss  (après avoir mis GamePulse.exe dans dist\)
+; Compiler : ISCC.exe /DAppVersion=1.3.0 installer\GamePulse.iss  (après avoir mis GamePulse.exe dans dist\)
 #ifndef AppVersion
-  #define AppVersion "1.2.0"
+  #define AppVersion "1.3.0"
 #endif
 
 [Setup]
@@ -53,8 +53,15 @@ Name: "{userstartup}\Game Pulse"; Filename: "{app}\GamePulse.exe"; Tasks: startu
 
 [Run]
 Filename: "{app}\GamePulse.exe"; Description: "Lancer Game Pulse"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\GamePulse.exe"; Flags: nowait; Check: RelaunchRequested
 
 [Code]
+// Mise a jour lancee depuis Game Pulse (/RELAUNCH=1) : on rouvre le programme a la fin.
+function RelaunchRequested: Boolean;
+begin
+  Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
+end;
+
 // À la désinstallation, propose de supprimer aussi les réglages (jamais les enregistrements CSV).
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
