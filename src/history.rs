@@ -401,6 +401,7 @@ mod tests {
                 vram_used_mb: Some(3000.0),
                 vram_total_mb: Some(8192.0),
                 power_w: Some(120.0),
+                power_tdp_pct: None,
                 clock_mhz: Some(1800.0),
                 fan_pct: Some(45.0),
             }),

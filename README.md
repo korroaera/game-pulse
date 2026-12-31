@@ -65,7 +65,7 @@ certutil -hashfile GamePulse-Setup.exe SHA256
 | Carte | Ce qui est mesuré |
 |---|---|
 | **NVIDIA** | Charge, mémoire vidéo, température, puissance, fréquence, ventilateur, et contrôle du ventilateur. |
-| **AMD, Intel et autres** | Charge et mémoire vidéo (compteurs de performance de Windows). Température, puissance, fréquence et ventilateur : « N/A », car Windows ne les fournit pas. Pas de contrôle du ventilateur. |
+| **AMD, Intel et autres** | Charge et mémoire vidéo (compteurs de performance de Windows), puis **température, fréquence du cœur, vitesse du ventilateur et puissance** (en % de la puissance maximale de la carte, écrit « 21 % TDP ») par l'interface de Windows que le Gestionnaire des tâches utilise. Chaque mesure n'apparaît que si le **pilote** de la carte la fournit ; sinon elle reste « N/A ». Le **contrôle du ventilateur** est réservé aux cartes NVIDIA (voir plus bas). |
 | **Aucune détectée** | Le processeur, la mémoire, le réseau, le disque et les processus fonctionnent quand même. |
 
 Le processeur, la mémoire, le réseau, le disque et les processus fonctionnent avec n'importe quel matériel.
@@ -215,6 +215,8 @@ La page **Ventilateurs** du menu (bouton à trois traits) permet de régler la v
 
 Selon la carte et le pilote, le réglage peut être refusé : Game Pulse l'indique alors par un message.
 
+Avec une carte **AMD ou Intel**, la page n'a pas de curseur : elle affiche la température et la vitesse du ventilateur si le pilote les donne, et explique qu'il faut utiliser le logiciel du fabricant (AMD Software Adrenalin, Intel Arc Control) pour le régler.
+
 ## Température du processeur
 
 Windows ne donne pas la température des cœurs du processeur sans un pilote spécial, qui demande les droits administrateur. Game Pulse n'installe aucun pilote. Il utilise deux sources, dans cet ordre :
@@ -251,7 +253,7 @@ Tout reste sur ton PC. Le programme **n'envoie rien sur internet**, ne demande *
 
 ## Limites connues
 
-- **Carte graphique** : NVIDIA complète (via NVML, installé avec les pilotes). Pour AMD, Intel et les autres, seules la charge et la mémoire vidéo sont mesurées, par les compteurs de Windows ; je n'ai pu essayer que sur une carte NVIDIA, la lecture AMD/Intel est testée par des essais sur des données types, pas sur du vrai matériel AMD ou Intel.
+- **Carte graphique** : NVIDIA complète (via NVML, installé avec les pilotes). Pour AMD, Intel et les autres, la charge et la mémoire vidéo viennent des compteurs de Windows, et la température, la fréquence, le ventilateur et la puissance de l'interface de Windows (D3DKMT) : **seulement si le pilote les fournit**. Cette interface est vérifiée sur une carte NVIDIA (mêmes valeurs que `nvidia-smi`), mais je n'ai **aucune carte AMD ni Intel** pour l'essayer : sur ces cartes, il est possible que certaines mesures restent « N/A ». Le **réglage du ventilateur** n'existe que pour NVIDIA : pour AMD ou Intel il faudrait utiliser les bibliothèques du fabricant, et je n'écris pas dans une carte que je ne peux pas tester.
 - **Température du processeur** : la vraie valeur demande LibreHardwareMonitor ou OpenHardwareMonitor lancé en administrateur (voir [Température du processeur](#température-du-processeur)). Sans eux, seule la zone ACPI de Windows est affichée, qui est approximative. La lecture de ces outils est testée avec des données types et un faux serveur local, pas avec le vrai logiciel.
 - **Mémoire vive** : la génération (DDR, DDR2, DDR3, DDR4, DDR5) et la vitesse viennent de la description du PC (SMBIOS), lue sans droits administrateur. Certains PC (machines virtuelles, ordinateurs portables) ne la donnent pas : le nom de la mémoire est alors masqué. La vitesse affichée est celle utilisée, qui peut être plus basse que celle écrite sur les barrettes.
 - **FPS** : non disponibles dans cette version.
@@ -286,6 +288,7 @@ L'icône se redessine avec `powershell -ExecutionPolicy Bypass -File assets\make
 | `src/cpu_temp.rs` | Température du processeur : outil de capteurs sur ce PC, sinon zones ACPI de Windows. |
 | `src/hardware.rs` | Nom du processeur, génération et vitesse de la mémoire vive (SMBIOS), fréquence réelle du processeur. |
 | `src/gpu_generic.rs` | Carte graphique AMD, Intel et autres : charge et mémoire par les compteurs Windows. |
+| `src/gpu_perf.rs` | Température, fréquences, ventilateur et puissance de n'importe quelle carte, par l'interface de Windows (D3DKMT). |
 | `src/sampler.rs` | Tâches de mesure en arrière-plan (rapide, carte graphique, processus). |
 | `src/history.rs` | Historique horodaté des courbes et enregistrement CSV. |
 | `src/display.rs` | Tailles de fenêtre, fluidité, lissage des jauges, échelle du réseau. |

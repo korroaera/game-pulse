@@ -19,6 +19,8 @@ pub struct GpuInfo {
     pub vram_used_mb: Option<f32>,
     pub vram_total_mb: Option<f32>,
     pub power_w: Option<f32>,
+    /// Puissance en pourcentage de la puissance maximale prévue (TDP), pour les cartes non NVIDIA.
+    pub power_tdp_pct: Option<f32>,
     pub clock_mhz: Option<f32>,
     pub fan_pct: Option<f32>,
 }
@@ -294,6 +296,7 @@ impl GpuReader {
             vram_used_mb: memory.as_ref().map(|m| m.used as f32 / 1_048_576.0),
             vram_total_mb: memory.as_ref().map(|m| m.total as f32 / 1_048_576.0),
             power_w: device.power_usage().ok().map(|mw| mw as f32 / 1000.0),
+            power_tdp_pct: None,
             clock_mhz: device.clock_info(Clock::Graphics).ok().map(|v| v as f32),
             fan_pct: device.fan_speed(0).ok().map(|v| v as f32),
         })
@@ -476,6 +479,7 @@ mod tests {
             vram_used_mb: Some(3000.0),
             vram_total_mb: Some(8192.0),
             power_w: Some(120.0),
+            power_tdp_pct: None,
             clock_mhz: Some(1800.0),
             fan_pct: Some(45.0),
         }

@@ -595,7 +595,14 @@ impl GamePulse {
         let net_down = format_bitrate(sample.net_down_bps);
         let net_up = format_bitrate(sample.net_up_bps);
         let chips = [
-            opt(gpu.and_then(|g| g.power_w), "W"),
+            match gpu.and_then(|g| {
+                g.power_w
+                    .map(|w| format!("{:.0} W", w))
+                    .or_else(|| g.power_tdp_pct.map(|p| format!("{:.0} % TDP", p)))
+            }) {
+                Some(text) => text,
+                None => "--".to_string(),
+            },
             opt(gpu.and_then(|g| g.clock_mhz), "MHz"),
             opt(gpu.and_then(|g| g.fan_pct), "%"),
             sample
@@ -1173,15 +1180,18 @@ impl GamePulse {
             .as_ref()
             .map(|f| (f.mode(), f.error().map(|e| e.message())))
         else {
-            Self::wrapped_text(
-                &painter,
-                x0,
-                y,
-                width,
-                "Aucune carte NVIDIA avec ventilateur détectée : rien à régler ici.",
-                14.0,
-                theme.dim,
+            let live = match (temp, speed) {
+                (Some(t), Some(s)) => {
+                    format!("Température actuelle : {t:.0} °C. Ventilateur : {s:.0} %. ")
+                }
+                (Some(t), None) => format!("Température actuelle : {t:.0} °C. "),
+                (None, Some(s)) => format!("Ventilateur : {s:.0} %. "),
+                (None, None) => String::new(),
+            };
+            let message = format!(
+                "{live}Le réglage du ventilateur n'est possible que sur les cartes NVIDIA. Pour une carte AMD ou Intel, utilise le logiciel du fabricant (AMD Software Adrenalin, Intel Arc Control) : Game Pulse ne touche pas aux ventilateurs qu'il ne peut pas contrôler en toute sécurité."
             );
+            Self::wrapped_text(&painter, x0, y, width, &message, 14.0, theme.dim);
             return;
         };
 

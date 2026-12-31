@@ -10,6 +10,7 @@
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
+use crate::gpu_perf::GpuPerf;
 use crate::sensors::GpuInfo;
 
 /// Les compteurs sont recréés régulièrement pour voir les programmes qui apparaissent.
@@ -286,6 +287,8 @@ pub struct WindowsGpu {
     chosen: Option<String>,
     adapter: Option<AdapterInfo>,
     last: Option<GpuInfo>,
+    /// Température, fréquences, ventilateur, puissance (si le pilote les donne).
+    perf: Option<GpuPerf>,
 }
 
 impl WindowsGpu {
@@ -299,6 +302,7 @@ impl WindowsGpu {
             chosen: None,
             adapter: Self::find_adapter(),
             last: None,
+            perf: GpuPerf::new(),
         };
         if !gpu.rebuild() {
             return None;
@@ -395,6 +399,7 @@ impl WindowsGpu {
                 self.chosen = pick_adapter(&dedicated, self.chosen.as_deref());
             }
             let info = self.chosen.as_deref().map(|luid| {
+                let perf = self.perf.as_ref().and_then(|p| p.read(luid));
                 let used_mb = adapter_memory(&dedicated, luid) / 1_048_576.0;
                 let total_mb = self
                     .adapter
@@ -413,13 +418,14 @@ impl WindowsGpu {
                         .as_ref()
                         .map(|a| a.name.clone())
                         .unwrap_or_else(|| "Carte graphique".to_string()),
-                    temp_c: None,
+                    temp_c: perf.and_then(|p| p.temp_c),
                     load_pct: Some(load),
                     vram_used_mb: Some(used_mb as f32),
                     vram_total_mb: total_mb.map(|mb| mb as f32),
                     power_w: None,
-                    clock_mhz: None,
-                    fan_pct: None,
+                    power_tdp_pct: perf.and_then(|p| p.power_tdp_pct),
+                    clock_mhz: perf.and_then(|p| p.core_mhz),
+                    fan_pct: perf.and_then(|p| p.fan_pct),
                 }
             });
             if info.is_some() {
@@ -578,7 +584,16 @@ HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bf
             let load = info.load_pct.unwrap();
             assert!((0.0..=100.0).contains(&load), "charge {load}");
             assert!(info.vram_used_mb.unwrap() >= 0.0);
-            assert!(info.temp_c.is_none(), "Windows ne donne pas la température");
+            // La température, la fréquence et le ventilateur existent si le pilote les donne.
+            if let Some(t) = info.temp_c {
+                assert!((1.0..=150.0).contains(&t), "température {t}");
+            }
+            if let Some(f) = info.clock_mhz {
+                assert!((1.0..=20000.0).contains(&f), "fréquence {f}");
+            }
+            if let Some(p) = info.fan_pct {
+                assert!((0.0..=100.0).contains(&p), "ventilateur {p}");
+            }
         }
     }
 }

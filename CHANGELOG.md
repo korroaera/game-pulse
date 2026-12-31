@@ -13,6 +13,16 @@
 
 Les programmes téléchargeables des anciennes versions affichent encore leur ancien numéro dans leurs propriétés (le fichier n'a pas été refabriqué).
 
+## v1.0.1
+
+**Correction : cartes AMD, Intel et autres**
+- Avec une carte qui n'est pas NVIDIA, la **fréquence**, la **température**, le **ventilateur** et la **puissance** restaient vides (« N/A »). Elles sont maintenant lues par l'interface de Windows que le Gestionnaire des tâches utilise (D3DKMT), pour toutes les marques : température et fréquence du cœur (jauge « TEMP GPU », case « FRÉQ. GPU », overlay), vitesse du ventilateur en %, et puissance en % de la puissance maximale de la carte (case « PUISSANCE GPU », écrite « 21 % TDP »). Chaque mesure n'apparaît que si le pilote de la carte la fournit.
+- **Page Ventilateurs** : pour une carte non NVIDIA, elle affiche maintenant la température et la vitesse, et explique pourquoi il n'y a pas de curseur (le réglage reste réservé aux cartes NVIDIA : je n'écris pas dans une carte que je ne peux pas tester).
+
+**Vérifié / non vérifié**
+- Cette interface a été comparée à `nvidia-smi` sur la GTX 1070 : température 54 et 54, fréquence du cœur 987 et 987 MHz, ventilateur 27 % et 27 %, puissance 21 % de la limite (35 W sur 166 W). Les tailles exactes des structures attendues par Windows sont vérifiées à la compilation, et 5 nouveaux tests couvrent les conversions.
+- **Non vérifié : aucune carte AMD ni Intel n'a pu être essayée.** Si leur pilote ne fournit pas une mesure, elle reste « N/A ». Le contrôle du ventilateur AMD/Intel n'existe pas.
+
 ## v1.0.0
 
 **Nouveautés**
