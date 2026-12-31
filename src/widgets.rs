@@ -270,7 +270,11 @@ fn draw_component_name(painter: &Painter, rect: Rect, theme: &Theme, title: &str
     // Le nom entier d'abord ; si la carte est trop étroite, seulement son premier mot
     // (« DDR3 1600 MHz » devient « DDR3 »).
     let first_word = name.split_whitespace().next().unwrap_or(name);
-    for candidate in [name, first_word] {
+    let mut candidates = vec![name];
+    if first_word.chars().count() > 2 {
+        candidates.push(first_word);
+    }
+    for candidate in candidates {
         for size in [11.0, 10.0, 9.0, 8.0] {
             let width = painter
                 .layout_no_wrap(candidate.to_string(), font(size), theme.dim)
@@ -1332,6 +1336,9 @@ mod tests {
             (0, "i7-4790K", "i7-4790K"),
             (1, "GTX 1070", "GTX 1070"),
             (2, "DDR3 1600 MHz", "DDR3"),
+            (1, "RX 6700 XT", "RX 6700 XT"),
+            (1, "Arc A770", "Arc A770"),
+            (1, "UHD Graphics 630", "UHD"),
         ];
         for info in layouts::LAYOUTS.iter() {
             let real = Rect::from_min_size(Pos2::ZERO, vec2(info.size.0, info.size.1));
@@ -1348,6 +1355,15 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn premier_mot_trop_court_non_affiche() {
+        let theme = crate::theme::get("cyber");
+        let narrow = Rect::from_min_size(Pos2::ZERO, vec2(118.0, 135.0));
+        let texts = drawn_texts(|p| draw_gauge(p, narrow, theme, &gauge_with_name("RX 6700 XT")));
+        assert!(!texts.iter().any(|t| t == "RX"), "{texts:?}");
+        assert!(texts.iter().any(|t| t == "CPU"));
     }
 
     #[test]

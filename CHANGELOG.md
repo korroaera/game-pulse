@@ -13,6 +13,19 @@
 
 Les programmes téléchargeables des anciennes versions affichent encore leur ancien numéro dans leurs propriétés (le fichier n'a pas été refabriqué).
 
+## v1.2.0
+
+**Nouveau : le modèle de la carte AMD et Intel s'affiche**
+- Sur une jauge un peu étroite, le nom de la carte était réduit à son premier mot : « AMD Radeon RX 6700 XT » devenait juste « AMD ». Le nom est maintenant raccourci en gardant le modèle, comme pour NVIDIA (« GTX 1070 ») : « RX 6700 XT », « RX 580 », « HD 5770 », « UHD Graphics 630 », « Arc A770 »… Un processeur graphique intégré AMD dont le pilote ne donne pas de modèle s'affiche « Radeon Graphics ».
+- Si même le nom raccourci ne tient pas, un premier mot de 2 lettres (« RX ») n'est plus affiché seul : mieux vaut rien qu'un mot qui ne veut rien dire.
+
+**Correction : l'overlay disparaissait quand on changeait la taille**
+- Quand on changeait la taille de l'interface (touches + et -, ou le choix « Taille »), la petite fenêtre de l'overlay était déplacée par erreur : sa position était divisée par le zoom, et elle partait souvent hors de l'écran (il fallait la fermer et la rouvrir). Elle garde maintenant sa place à toutes les tailles : seule sa taille change.
+- Sa position n'est plus enregistrée pendant que le zoom change, pour ne pas mémoriser une position fausse.
+
+**Vérifié** : sur le PC de test (écran 2560 × 1440), l'overlay reste exactement au même endroit en passant par les 4 tailles (zoom 0,85 / 1 / 1,2 / 1,4), à la hausse comme à la baisse, et il n'est jamais caché ni hors de l'écran (mesuré toutes les 0,1 s). Avant la correction, la même manipulation l'envoyait à x = 2833 sur un écran de 2560 de large. Les noms de cartes sont couverts par des tests (AMD, ATI, Intel, Arc, NVIDIA) et la place disponible est vérifiée dans toutes les vues.
+**Non vérifié** : aucune carte AMD ou Intel réelle n'a pu être essayée (le nom raccourci est testé avec les noms que Windows donne habituellement à ces cartes). Un overlay déplacé tout près du bord droit de l'écran peut dépasser légèrement quand la taille grandit ; il suffit alors de le faire glisser.
+
 ## v1.1.0
 
 (Cette version a été publiée un court instant sous le numéro 1.0.1, puis renumérotée 1.1.0.)

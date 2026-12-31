@@ -152,6 +152,10 @@ pub struct GamePulse {
     overlay_zoom: f32,
     /// Images restantes pendant lesquelles on renvoie la taille à l'overlay après un changement de zoom.
     overlay_fix: u8,
+    /// Images pendant lesquelles la position de l'overlay n'est pas enregistree (zoom en cours de changement).
+    overlay_hold: u8,
+    /// Position donnee a la fenetre a sa creation : elle ne doit plus changer ensuite, sinon egui deplace la fenetre avec l'ancien zoom et elle sort de l'ecran.
+    overlay_builder_pos: Option<Pos2>,
     /// Images dessinées depuis l'ouverture de l'overlay : la fenêtre reste cachée au début
     /// pour ne pas montrer un rectangle blanc avant sa première image.
     overlay_age: u8,
@@ -230,6 +234,8 @@ impl GamePulse {
             moving: false,
             overlay_zoom: 0.0,
             overlay_fix: 0,
+            overlay_hold: 0,
+            overlay_builder_pos: None,
             overlay_age: 0,
             last_frame: Instant::now(),
             net_scale: display::net_axis_max(0.0) as f32,
@@ -357,6 +363,8 @@ impl GamePulse {
         self.overlay_age = 0;
         if self.overlay_open {
             self.overlay_start = None;
+            self.overlay_builder_pos = None;
+            self.overlay_hold = 0;
         }
         self.settings.overlay = self.overlay_open;
         self.save_settings();
@@ -1757,6 +1765,7 @@ impl GamePulse {
         if (self.overlay_zoom - zoom).abs() > 0.001 {
             self.overlay_zoom = zoom;
             self.overlay_fix = 4;
+            self.overlay_hold = 12;
         }
         if self.overlay_fix > 0 {
             self.overlay_fix -= 1;
@@ -1779,6 +1788,9 @@ impl GamePulse {
                     .map(|(w, _)| pos2(w - OVERLAY_SIZE[0] * zoom - 30.0, 30.0)),
             };
         }
+        if self.overlay_builder_pos.is_none() {
+            self.overlay_builder_pos = self.overlay_start.map(|p| p / zoom.max(0.1));
+        }
         let mut builder = ViewportBuilder::default()
             .with_title("Game Pulse - overlay")
             .with_inner_size([OVERLAY_SIZE[0], OVERLAY_SIZE[1]])
@@ -1788,9 +1800,9 @@ impl GamePulse {
             .with_taskbar(false)
             .with_resizable(false)
             .with_visible(self.overlay_age >= 3);
-        if let Some(p) = self.overlay_start {
+        if let Some(p) = self.overlay_builder_pos {
             // egui multiplie lui-même la position et la taille par le zoom.
-            builder = builder.with_position(p / zoom.max(0.1));
+            builder = builder.with_position(p);
         }
 
         // Caché pendant les 3 premières images, puis affiché une fois dessiné.
@@ -1852,7 +1864,9 @@ impl GamePulse {
                 self.overlay_shadow_done = window_fx::clean_edges(window);
             }
         }
-        if let Some(rect) = outer {
+        if self.overlay_hold > 0 {
+            self.overlay_hold -= 1;
+        } else if let Some(rect) = outer {
             let pos = [(rect.min.x * zoom) as i32, (rect.min.y * zoom) as i32];
             if valid_position(pos) && self.on_screen(pos) {
                 self.settings.overlay_pos = Some(pos);

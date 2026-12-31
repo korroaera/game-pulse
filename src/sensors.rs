@@ -256,15 +256,46 @@ pub fn format_ram(megabytes: f32) -> String {
     }
 }
 
-/// "NVIDIA GeForce GTX 1070" -> "GTX 1070".
+/// Nom de la carte raccourci pour tenir dans une jauge, en gardant le modele :
+/// "NVIDIA GeForce GTX 1070" -> "GTX 1070", "AMD Radeon RX 6700 XT" -> "RX 6700 XT",
+/// "Intel(R) Arc(TM) A770 Graphics" -> "Arc A770".
 pub fn short_gpu_name(name: &str) -> String {
-    let mut name = name.trim();
-    for prefix in ["NVIDIA ", "GeForce "] {
-        if let Some(rest) = name.strip_prefix(prefix) {
+    let cleaned = name
+        .replace("(R)", "")
+        .replace("(r)", "")
+        .replace("(TM)", "")
+        .replace("(tm)", "")
+        .replace(['\u{00AE}', '\u{2122}'], "");
+    let mut name = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
+    for prefix in ["NVIDIA ", "GeForce ", "AMD ", "ATI ", "Intel "] {
+        let stripped = name.strip_prefix(prefix).map(str::to_string);
+        if let Some(rest) = stripped {
             name = rest;
         }
     }
-    name.to_string()
+    // "Radeon RX 6700 XT" -> "RX 6700 XT" ; "Radeon Graphics" reste tel quel.
+    let stripped = name
+        .strip_prefix("Radeon ")
+        .filter(|rest| {
+            ["RX ", "R9 ", "R7 ", "R5 ", "R3 ", "HD "]
+                .iter()
+                .any(|model| rest.starts_with(model))
+        })
+        .map(str::to_string);
+    if let Some(rest) = stripped {
+        name = rest;
+    }
+    let stripped = name.strip_suffix(" Series").map(str::to_string);
+    if let Some(rest) = stripped {
+        name = rest;
+    }
+    if name.starts_with("Arc ") {
+        let stripped = name.strip_suffix(" Graphics").map(str::to_string);
+        if let Some(rest) = stripped {
+            name = rest;
+        }
+    }
+    name
 }
 
 /// Lecture de la carte graphique NVIDIA avec NVML (la bibliothèque des pilotes).
@@ -657,6 +688,19 @@ mod tests {
         assert_eq!(short_gpu_name("NVIDIA GeForce GTX 1070"), "GTX 1070");
         assert_eq!(short_gpu_name("Radeon X"), "Radeon X");
         assert_eq!(short_gpu_name(""), "");
+        assert_eq!(short_gpu_name("NVIDIA GeForce RTX 4090"), "RTX 4090");
+        assert_eq!(short_gpu_name("AMD Radeon RX 6700 XT"), "RX 6700 XT");
+        assert_eq!(short_gpu_name("AMD Radeon(TM) RX 7800 XT"), "RX 7800 XT");
+        assert_eq!(short_gpu_name("AMD Radeon(TM) Graphics"), "Radeon Graphics");
+        assert_eq!(short_gpu_name("AMD Radeon R9 380 Series"), "R9 380");
+        assert_eq!(short_gpu_name("ATI Radeon HD 5770"), "HD 5770");
+        assert_eq!(short_gpu_name("AMD Radeon Pro W6800"), "Radeon Pro W6800");
+        assert_eq!(
+            short_gpu_name("Intel(R) UHD Graphics 630"),
+            "UHD Graphics 630"
+        );
+        assert_eq!(short_gpu_name("Intel(R) Arc(TM) A770 Graphics"), "Arc A770");
+        assert_eq!(short_gpu_name("  AMD   Radeon RX 580  "), "RX 580");
     }
 
     #[test]
