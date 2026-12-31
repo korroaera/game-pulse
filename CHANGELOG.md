@@ -1,6 +1,6 @@
 # Historique des versions
 
-**Numérotation** : Game Pulse est en version 0.x. La **v1.0** sortira après une vérification complète des bugs. Les anciennes versions ont été renumérotées ainsi :
+**Numérotation** : la **v1.0.0** est la première version « finale ». Les versions d'avant ont été renumérotées en 0.x ainsi :
 
 | Ancien numéro | Numéro actuel |
 |---|---|
@@ -12,6 +12,20 @@
 | 2.0.0 | 0.6.0 |
 
 Les programmes téléchargeables des anciennes versions affichent encore leur ancien numéro dans leurs propriétés (le fichier n'a pas été refabriqué).
+
+## v1.0.0
+
+**Nouveautés**
+- **6 nouveaux thèmes « deux couleurs opposées »** (18 au total) : **Fusion** (orange et cyan), **Royal** (violet et or), **Candy** (rose et vert d'eau, un thème clair), **Tropic** (corail et turquoise), **Cobalt** (bleu électrique et ambre) et **Joker** (vert citron et magenta). Les deux couleurs d'un thème servent aux jauges, aux courbes et aux boutons. Chacun est vérifié par les mêmes tests de lisibilité que les autres (contraste d'au moins 4,5).
+- **Finition du dessin** : léger dégradé sur les cartes (bord lisse), graduations dans les jauges comme un cadran, petit point au bout de l'arc de la jauge, et barre de la couleur du thème sur les cases d'indicateurs.
+- **Case « FRÉQ. CPU » de retour** : elle avait été remplacée par la température du processeur dans la 0.9.0. Il y a maintenant **8 indicateurs** : la fréquence et la température du processeur ont chacune leur case.
+- Option de lancement `--theme <nom>` pour forcer un thème (utile pour les contrôles).
+
+**Vérifié / non vérifié**
+- 137 tests automatiques réussis (dont un test qui dessine cartes, jauges, cases et aperçus avec chacun des 18 thèmes).
+- Les 18 thèmes ont été lancés l'un après l'autre : le fond affiché est exactement celui du thème. Dans les 6 nouveaux thèmes, la lecture de l'écran par reconnaissance de texte retrouve les 13 repères attendus (noms des jauges, « DDR3 », « GTX 1070 », « FRÉQ. CPU », « TEMP PC »...).
+- Consommation comparée à la 0.5.0 dans les mêmes conditions : environ 0,1 à 0,35 point de processeur en plus (par exemple 1,85 % contre 1,64 % en Fluide).
+- Non vérifié : je n'ai pas pu **regarder** les nouveaux thèmes à l'écran (seulement contrôler les pixels et lire le texte), donc le **joli** reste à juger par vos yeux ; DDR4/DDR5, AMD, Intel graphique, Windows 11, PC vierge ; le vrai LibreHardwareMonitor ; le réglage réel du ventilateur avec les droits administrateur.
 
 ## v0.9.0
 

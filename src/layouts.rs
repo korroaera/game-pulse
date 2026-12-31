@@ -263,12 +263,12 @@ pub fn grid(area: Rect, cols: usize, rows: usize, gap: f32) -> Vec<Rect> {
     out
 }
 
-/// Les 7 indicateurs dans une grille de `cols` colonnes.
+/// Les 8 indicateurs dans une grille de `cols` colonnes.
 fn chip_cells(area: Rect, cols: usize) -> Vec<Rect> {
-    let rows = 7usize.div_ceil(cols.max(1));
+    let rows = 8usize.div_ceil(cols.max(1));
     grid(area, cols, rows, CHIP_GAP)
         .into_iter()
-        .take(7)
+        .take(8)
         .collect()
 }
 
@@ -436,7 +436,7 @@ pub fn arrange(key: &str, body: Rect) -> Arrangement {
                 perf: Some(low[0]),
                 net: Some(low[1]),
                 procs: None,
-                chips: split_h(chips_area, &[1.0; 7], CHIP_GAP),
+                chips: split_h(chips_area, &[1.0; 8], CHIP_GAP),
             }
         }
         "xl" => {
@@ -451,7 +451,7 @@ pub fn arrange(key: &str, body: Rect) -> Arrangement {
             );
             Arrangement {
                 gauges: five(upper),
-                chips: split_h(chips_area, &[1.0; 7], CHIP_GAP),
+                chips: split_h(chips_area, &[1.0; 8], CHIP_GAP),
                 ..Arrangement::default()
             }
         }
@@ -493,7 +493,7 @@ pub fn arrange(key: &str, body: Rect) -> Arrangement {
                 perf: Some(middle[0]),
                 net: Some(middle[1]),
                 procs: Some(middle[2]),
-                chips: split_h(chips_area, &[1.0; 7], CHIP_GAP),
+                chips: split_h(chips_area, &[1.0; 8], CHIP_GAP),
             }
         }
     }
@@ -642,8 +642,8 @@ mod tests {
             );
         }
         assert!(
-            a.chips.is_empty() || a.chips.len() == 7,
-            "{name} : 0 ou 7 indicateurs"
+            a.chips.is_empty() || a.chips.len() == 8,
+            "{name} : 0 ou 8 indicateurs"
         );
         for r in &a.chips {
             assert!(
@@ -751,13 +751,13 @@ mod tests {
         let size = LAYOUTS[0].size;
         let classic = arrange("classic", body_for_size(size));
         assert!(classic.perf.is_some() && classic.net.is_some() && classic.procs.is_some());
-        assert_eq!(classic.chips.len(), 7);
+        assert_eq!(classic.chips.len(), 8);
         let compact = arrange("compact", body_for_size(get("compact").size));
         assert!(compact.procs.is_none() && compact.chips.is_empty() && compact.net.is_some());
         let strip = arrange("strip", body_for_size(get("strip").size));
         assert_eq!(strip.all_rects().len(), 5);
         let xl = arrange("xl", body_for_size(get("xl").size));
-        assert!(xl.perf.is_none() && xl.net.is_none() && xl.chips.len() == 7);
+        assert!(xl.perf.is_none() && xl.net.is_none() && xl.chips.len() == 8);
         let network = arrange("network", body_for_size(get("network").size));
         assert!(network.net.is_some() && network.perf.is_none());
         let board = arrange("board", body_for_size(get("board").size));
@@ -775,7 +775,7 @@ mod tests {
             "les indicateurs ne tiennent pas dans la taille normale"
         );
         let tall = arrange("column", body_for_size((560.0, 1500.0)));
-        assert_eq!(tall.chips.len(), 7);
+        assert_eq!(tall.chips.len(), 8);
         let short = arrange("column", body_for_size(get("column").min_size));
         assert_eq!(short.gauges.len(), 5);
         assert!(short.perf.is_some());

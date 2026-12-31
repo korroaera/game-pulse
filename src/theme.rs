@@ -69,10 +69,10 @@ const fn theme(
     }
 }
 
-/// Les 12 thèmes. Pour chacun : fond haut, fond bas, carte, contour, fond de jauge,
+/// Les 18 thèmes. Pour chacun : fond haut, fond bas, carte, contour, fond de jauge,
 /// puis texte, texte secondaire, 2 couleurs d'accent, 3 couleurs de jauge (calme, moyen,
 /// à fond) et 3 couleurs de courbes (CPU, GPU, RAM).
-pub static THEMES: [Theme; 12] = [
+pub static THEMES: [Theme; 18] = [
     theme(
         "cyber",
         "Cyber",
@@ -193,6 +193,67 @@ pub static THEMES: [Theme; 12] = [
         [0x0a62e6, 0x8a3cff, 0xe5174f],
         [0x0b5fd1, 0x7a3cff, 0x007a52],
     ),
+    // ----- 6 thèmes : deux couleurs opposées qui vont bien ensemble -----
+    theme(
+        "fusion",
+        "Fusion",
+        [0x0b0d14, 0x141824, 0x12161f, 0x3a4260, 0x1e2332],
+        0xf2f4fa,
+        0x9aa3bd,
+        [0xff8a3d, 0x2dd4ff],
+        [0x2dd4ff, 0xff8a3d, 0xff3d55],
+        [0xff8a3d, 0x2dd4ff, 0xb69cff],
+    ),
+    theme(
+        "royal",
+        "Royal",
+        [0x0b0a16, 0x15112b, 0x130f26, 0x3d3470, 0x211b3d],
+        0xf5f1ff,
+        0xa79fd0,
+        [0xb197fc, 0xffd43b],
+        [0xb197fc, 0xffd43b, 0xff5d73],
+        [0xb197fc, 0xffd43b, 0x5eead4],
+    ),
+    theme(
+        "candy",
+        "Candy",
+        [0xfdf2f8, 0xf8e4f0, 0xffffff, 0xf0c7e0, 0xf5dcec],
+        0x2a1330,
+        0x6b4a6e,
+        [0xd6247f, 0x0b7a70],
+        [0x0b7a70, 0xd97706, 0xd1123f],
+        [0xd6247f, 0x0b7a70, 0x6d3df0],
+    ),
+    theme(
+        "tropic",
+        "Tropic",
+        [0x06100f, 0x0b1c1b, 0x0a1716, 0x1f5a55, 0x12302e],
+        0xeafffb,
+        0x86bdb6,
+        [0xff6b5e, 0x19e3d0],
+        [0x19e3d0, 0xffb25e, 0xff3355],
+        [0xff6b5e, 0x19e3d0, 0xffd36b],
+    ),
+    theme(
+        "cobalt",
+        "Cobalt",
+        [0x070b18, 0x0c1530, 0x0b1328, 0x23407a, 0x14223f],
+        0xeaf1ff,
+        0x8fa6d6,
+        [0x4c8dff, 0xffb020],
+        [0x4c8dff, 0xffb020, 0xff4040],
+        [0x4c8dff, 0xffb020, 0x4dffb8],
+    ),
+    theme(
+        "joker",
+        "Joker",
+        [0x0b0714, 0x150b24, 0x120a1f, 0x4a2a78, 0x22143a],
+        0xf7efff,
+        0xb49bd6,
+        [0xb6f23a, 0xd946ef],
+        [0xb6f23a, 0xffd23a, 0xff3d8b],
+        [0xb6f23a, 0xd946ef, 0x4dd0ff],
+    ),
 ];
 
 pub const DEFAULT_THEME: &str = "cyber";
@@ -263,18 +324,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn douze_themes_et_rotation() {
+    fn dix_huit_themes_et_rotation() {
         let keys: Vec<&str> = THEMES.iter().map(|t| t.key).collect();
         assert_eq!(
             keys,
             [
                 "cyber", "toxic", "rage", "ocean", "sunset", "gold", "matrix", "ice", "lava",
-                "aurora", "mono", "snow"
+                "aurora", "mono", "snow", "fusion", "royal", "candy", "tropic", "cobalt", "joker"
             ]
         );
         assert_eq!(next_theme("cyber"), "toxic");
         assert_eq!(next_theme("gold"), "matrix");
-        assert_eq!(next_theme("snow"), "cyber");
+        assert_eq!(next_theme("snow"), "fusion");
+        assert_eq!(next_theme("joker"), "cyber");
         assert_eq!(next_theme("inconnu"), DEFAULT_THEME);
         assert!(exists("sunset"));
         assert!(!exists("bizarre"));

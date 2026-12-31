@@ -1,6 +1,6 @@
 [package]
 name = "game-pulse"
-version = "0.9.0"
+version = "1.0.0"
 edition = "2024"
 description = "Moniteur de performances pour joueurs (Windows), au look gamer"
 license = "MIT"

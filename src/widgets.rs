@@ -12,7 +12,7 @@ use eframe::egui::{
 use crate::display::{FpsMode, SizePreset};
 use crate::layouts::{self, LayoutInfo};
 use crate::sensors::{ProcInfo, format_bitrate, format_ram};
-use crate::theme::{Theme, lerp, load_color, temp_color, with_alpha};
+use crate::theme::{Theme, lerp, load_color, luminance, temp_color, with_alpha};
 
 pub fn font(size: f32) -> FontId {
     FontId::proportional(size)
@@ -191,7 +191,14 @@ pub fn gradient_background(
     painter.add(Shape::mesh(gradient_mesh(rect, radius, top, bottom)));
 }
 pub fn draw_card(painter: &Painter, rect: Rect, theme: &Theme, radius: f32) {
-    painter.rect_filled(rect, radius, theme.card);
+    // Léger dégradé vertical : un peu plus clair en haut sur les thèmes sombres,
+    // un peu plus marqué en bas sur les thèmes clairs. Le bord est adouci (pas d'escaliers).
+    let (top, bottom) = if luminance(theme.card) > 0.5 {
+        (theme.card, lerp(theme.card, theme.border, 0.22))
+    } else {
+        (lerp(theme.card, Color32::WHITE, 0.05), theme.card)
+    };
+    painter.add(Shape::mesh(gradient_mesh(rect, radius, top, bottom)));
     painter.rect_stroke(
         rect.shrink(0.5),
         radius,
@@ -302,6 +309,28 @@ pub fn draw_gauge(painter: &Painter, rect: Rect, theme: &Theme, gauge: &Gauge) {
     painter.circle_filled(track[0], pen / 2.0, theme.track);
     painter.circle_filled(track[track.len() - 1], pen / 2.0, theme.track);
 
+    // Petites graduations (tous les 10 %) à l'intérieur de l'arc, comme un cadran.
+    let tick_outer = radius - pen / 2.0 - 4.0;
+    let tick_len = (side * 0.035).clamp(3.0, 6.0);
+    if tick_outer - tick_len * 1.5 > 22.0 {
+        for i in 0..=10 {
+            let angle = (START + SWEEP * i as f32 / 10.0).to_radians();
+            let direction = vec2(angle.cos(), angle.sin());
+            let major = i % 5 == 0;
+            let length = if major { tick_len * 1.5 } else { tick_len };
+            painter.line_segment(
+                [
+                    center + direction * tick_outer,
+                    center + direction * (tick_outer - length),
+                ],
+                Stroke::new(
+                    if major { 1.6 } else { 1.0 },
+                    with_alpha(theme.dim, if major { 170 } else { 90 }),
+                ),
+            );
+        }
+    }
+
     let color = gauge_color(gauge, theme);
     let fraction = if gauge.maximum > 0.0 {
         (gauge.shown / gauge.maximum).clamp(0.0, 1.0)
@@ -313,6 +342,12 @@ pub fn draw_gauge(painter: &Painter, rect: Rect, theme: &Theme, gauge: &Gauge) {
         painter.add(Shape::line(points.clone(), Stroke::new(pen, color)));
         painter.circle_filled(points[0], pen / 2.0, color);
         painter.circle_filled(points[points.len() - 1], pen / 2.0, color);
+        // Petit point au bout de l'arc : on voit tout de suite où en est la valeur.
+        painter.circle_filled(
+            points[points.len() - 1],
+            pen * 0.2,
+            with_alpha(theme.text, 235),
+        );
     }
 
     match gauge.value {
@@ -618,6 +653,17 @@ pub fn draw_process_list(painter: &Painter, rect: Rect, theme: &Theme, rows: &[P
 /// Petite carte : un titre gris et une valeur. Le texte rétrécit si la carte est étroite.
 pub fn draw_chip(painter: &Painter, rect: Rect, theme: &Theme, title: &str, value: &str) {
     draw_card(painter, rect, theme, 14.0);
+    if rect.width() >= 100.0 {
+        // Petite barre de couleur à gauche : rappelle la couleur du thème.
+        painter.rect_filled(
+            Rect::from_min_size(
+                pos2(rect.min.x + 5.0, rect.center().y - rect.height() * 0.22),
+                vec2(3.0, rect.height() * 0.44),
+            ),
+            1.5,
+            with_alpha(theme.accent, 170),
+        );
+    }
     let pad = if rect.width() < 100.0 { 9.0 } else { 14.0 };
     let inner = (rect.width() - 2.0 * pad).max(10.0);
     let title_font = fit_font(painter, title, 11.0, inner, 8.0);
@@ -1254,6 +1300,28 @@ mod tests {
                 ));
             }
             eprintln!("vue {:<10} {}", info.key, report.join(" | "));
+        }
+    }
+
+    #[test]
+    fn tous_les_themes_se_dessinent() {
+        use crate::theme::THEMES;
+        let rect = Rect::from_min_size(Pos2::ZERO, vec2(260.0, 240.0));
+        let chip = Rect::from_min_size(Pos2::ZERO, vec2(140.0, 58.0));
+        for theme in THEMES.iter() {
+            let texts = drawn_texts(|p| {
+                draw_card(p, rect, theme, 22.0);
+                draw_gauge(p, rect, theme, &gauge_with_name("i7-4790K"));
+                draw_chip(p, chip, theme, "FRÉQ. CPU", "4.48 GHz");
+                draw_theme_swatch(p, rect, theme);
+            });
+            for expected in ["CPU", "i7-4790K", "FRÉQ. CPU", "4.48 GHz", theme.label] {
+                assert!(
+                    texts.iter().any(|t| t == expected),
+                    "thème {} : « {expected} » absent",
+                    theme.key
+                );
+            }
         }
     }
 

@@ -6,7 +6,7 @@ Clique sur le lien ci-dessus : le fichier **GamePulse-Setup.exe** se télécharg
 
 Ce même fichier est aussi dans la liste des fichiers du dépôt, juste en dessous : [**GamePulse-Setup.exe**](https://github.com/korroaera/game-pulse/raw/main/GamePulse-Setup.exe) (télécharge directement la version du dépôt).
 
-Moniteur de performances pour joueurs sur **Windows**, au look « gamer » : jauges néon animées, courbes lumineuses, graphique réseau, **12 thèmes**, **9 vues**, **5 tailles de fenêtre**, un petit affichage qui reste au-dessus du jeu et un enregistrement des sessions.
+Moniteur de performances pour joueurs sur **Windows**, au look « gamer » : jauges néon animées, courbes lumineuses, graphique réseau, **18 thèmes**, **9 vues**, **5 tailles de fenêtre**, un petit affichage qui reste au-dessus du jeu et un enregistrement des sessions.
 
 Il répond à la question : **« qu'est-ce qui fait ramer mon jeu ? »**
 
@@ -18,7 +18,7 @@ Il répond à la question : **« qu'est-ce qui fait ramer mon jeu ? »**
 2. [Ce que le programme affiche](#ce-que-le-programme-affiche)
 3. [Les boutons de la barre du haut](#les-boutons-de-la-barre-du-haut)
 4. [Raccourcis clavier](#raccourcis-clavier)
-5. [Les 12 thèmes](#les-12-thèmes)
+5. [Les 18 thèmes](#les-18-thèmes)
 6. [Les 9 vues](#les-9-vues)
 7. [Taille de la fenêtre et fluidité](#taille-de-la-fenêtre-et-fluidité)
 8. [Réseau](#réseau)
@@ -78,8 +78,10 @@ Le processeur, la mémoire, le réseau, le disque et les processus fonctionnent 
 | **Courbes des 2 dernières minutes** | CPU, GPU et RAM. Les courbes glissent en continu vers la gauche. |
 | **Graphique réseau** | Débit reçu et envoyé de la carte réseau principale, comme le Gestionnaire des tâches (voir [Réseau](#réseau)). |
 | **Top processus** | Les programmes qui consomment le plus de processeur, avec leur mémoire. Les processus du même nom sont regroupés (par exemple « chrome (12) »). |
-| **7 indicateurs** | Puissance, fréquence et ventilateur de la carte graphique, température du processeur (voir [Température du processeur](#température-du-processeur)), débit du disque, débit réseau reçu et envoyé. La fréquence du processeur est écrite sous la jauge CPU. |
+| **8 indicateurs** | Puissance, fréquence et ventilateur de la carte graphique, fréquence du processeur, température du processeur (voir [Température du processeur](#température-du-processeur)), débit du disque, débit réseau reçu et envoyé. La fréquence du processeur est aussi écrite sous la jauge CPU. |
 | **Diagnostic** | Une phrase en français qui explique ce qui limite les performances : carte graphique à fond, processeur qui freine la carte graphique, mémoire pleine, mémoire vidéo pleine, carte ou processeur trop chaud. |
+
+Côté dessin : les cartes ont un léger dégradé, les jauges sont graduées comme un cadran et un petit point marque le bout de l'arc, et les cases d'indicateurs portent une barre de la couleur du thème.
 
 Les mesures sont prises **4 fois par seconde**. La carte graphique et le classement des processus sont lus dans des tâches séparées, pour ne jamais ralentir l'affichage.
 
@@ -87,7 +89,7 @@ Les mesures sont prises **4 fois par seconde**. La carte graphique et le classem
 
 | Bouton | Ce qu'il fait |
 |---|---|
-| **THÈME** | Ouvre un panneau avec l'aperçu des 12 thèmes. Clique sur celui que tu veux. |
+| **THÈME** | Ouvre un panneau avec l'aperçu des 18 thèmes. Clique sur celui que tu veux. |
 | **VUE** | Ouvre un panneau avec une vignette de chacune des 9 vues. |
 | **TAILLE** | Ouvre un panneau pour choisir la taille de la fenêtre et la fluidité de l'affichage. |
 | **ÉPINGLER** | Garde la fenêtre principale au premier plan, au-dessus des autres. |
@@ -115,11 +117,22 @@ La fenêtre n'a pas de bordure Windows : fais-la glisser par la barre du haut et
 | **R** | Démarrer / arrêter l'enregistrement |
 | **Échap** | Fermer le panneau ouvert |
 
-## Les 12 thèmes
+## Les 18 thèmes
 
-Cyber (cyan et magenta, le thème par défaut), Toxic (vert acide), Rage (rouge et orange), Ocean (bleu et turquoise), Sunset (rose et orange), Gold (or), Matrix (vert sur noir), Ice (bleu glacé), Lava (orange magma), Aurora (vert et violet), Mono (gris et blanc) et **Snow**, un thème **clair**.
+**Les 12 premiers** : Cyber (cyan et magenta, le thème par défaut), Toxic (vert acide), Rage (rouge et orange), Ocean (bleu et turquoise), Sunset (rose et orange), Gold (or), Matrix (vert sur noir), Ice (bleu glacé), Lava (orange magma), Aurora (vert et violet), Mono (gris et blanc) et **Snow**, un thème **clair**.
 
-Le texte de chaque thème est vérifié par un test automatique pour rester lisible (contraste d'au moins 4,5 contre 1, la norme d'accessibilité WCAG).
+**Les 6 thèmes « deux couleurs opposées »** : chacun associe une couleur chaude et une couleur froide qui se répondent : les jauges, les courbes et les boutons les utilisent tous les deux.
+
+| Thème | Les deux couleurs |
+|---|---|
+| **Fusion** | Orange et cyan, sur un fond bleu nuit |
+| **Royal** | Violet et or, sur un fond indigo |
+| **Candy** | Rose et vert d'eau, un thème **clair** |
+| **Tropic** | Corail et turquoise, sur un fond vert sombre |
+| **Cobalt** | Bleu électrique et ambre, sur un fond bleu marine |
+| **Joker** | Vert citron et magenta, sur un fond prune |
+
+Le texte et les courbes de chaque thème sont vérifiés par des tests automatiques pour rester lisibles (contraste d'au moins 4,5 contre 1, la norme d'accessibilité WCAG).
 
 ## Les 9 vues
 
@@ -127,7 +140,7 @@ Les vues rangent les mêmes cartes autrement. Chacune s'adapte à la taille de l
 
 | Vue | Description |
 |---|---|
-| **Classique** | 5 jauges, puis courbes, réseau et processus, puis les 7 indicateurs. |
+| **Classique** | 5 jauges, puis courbes, réseau et processus, puis les 8 indicateurs. |
 | **Compact** | Jauges, courbes et réseau, sans le reste. Fenêtre plus basse. |
 | **Cockpit** | Jauges en grille à droite ; courbes, réseau et processus à gauche ; indicateurs en bas. |
 | **Bandeau** | Seulement les 5 jauges, dans une fenêtre large et basse. Pratique pour un coin d'écran. |
@@ -246,7 +259,7 @@ Tout reste sur ton PC. Le programme **n'envoie rien sur internet**, ne demande *
 - **Réseau** : un seul adaptateur est affiché (le principal).
 - **Overlay** : pas au-dessus du plein écran exclusif (voir plus haut).
 - **Mémoire** : le programme utilise environ 100 Mo, car le dessin passe par le pilote graphique (OpenGL).
-- **Consommation** : mesurée à environ 0,8 % du processeur au repos pour la v0.1.0. Elle n'a pas été remesurée pour la v0.2.0, qui dessine plus souvent pour être plus fluide ; le mode **Éco** la réduit.
+- **Consommation** : mesurée sur le PC de test (processeur à 8 coeurs logiques, taille Normale) : environ **1,5 %** du processeur en mode Éco, **1,9 %** en mode Fluide, **2,6 %** en mode Max, et environ 1 point de plus avec l'overlay ouvert. Ces valeurs dépendent du PC et de ce qu'il fait par ailleurs.
 - Développé et essayé sur Windows 10 avec une carte GTX 1070 uniquement.
 
 ## Compiler le programme soi-même
@@ -261,7 +274,7 @@ cargo test         # lancer les tests automatiques
 
 Le programme fabriqué se trouve dans `target\release\game-pulse.exe`. Si le compilateur de ressources Windows est absent, l'exécutable est fabriqué sans son icône.
 
-Pour vérifier rapidement qu'une version démarre : `game-pulse.exe --selftest rapport.txt` ouvre la fenêtre 4 secondes, puis écrit « OK » dans le fichier si les mesures arrivent.
+Pour vérifier rapidement qu'une version démarre : `game-pulse.exe --selftest rapport.txt` ouvre la fenêtre 4 secondes, puis écrit « OK » dans le fichier si les mesures arrivent. L'option `--theme fusion` (ou tout autre nom de thème) force un thème au lancement, pratique pour les captures.
 
 L'icône se redessine avec `powershell -ExecutionPolicy Bypass -File assets\make_icon.ps1`.
 
@@ -277,16 +290,16 @@ L'icône se redessine avec `powershell -ExecutionPolicy Bypass -File assets\make
 | `src/history.rs` | Historique horodaté des courbes et enregistrement CSV. |
 | `src/display.rs` | Tailles de fenêtre, fluidité, lissage des jauges, échelle du réseau. |
 | `src/layouts.rs` | Les 9 vues, le découpage adaptatif, la barre de titre qui passe à la ligne, les panneaux de choix. |
-| `src/theme.rs` | Les 12 thèmes et le calcul des couleurs. |
+| `src/theme.rs` | Les 18 thèmes et le calcul des couleurs. |
 | `src/widgets.rs` | Dessin : jauges, courbes, processus, boutons, vignettes et aperçus. |
 | `src/app.rs` | La fenêtre : barre de titre, panneaux, raccourcis, overlay. |
 | `src/settings.rs` | Lecture et écriture des réglages. |
 
-Le projet compte plus de 120 tests automatiques (`cargo test`) : mesures, historique, CSV, réglages, contraste des thèmes, et placement de **chaque vue à plusieurs tailles de fenêtre** (aucune carte ne sort de la zone ni ne chevauche une autre).
+Le projet compte plus de 130 tests automatiques (`cargo test`) : mesures, historique, CSV, réglages, contraste des thèmes, et placement de **chaque vue à plusieurs tailles de fenêtre** (aucune carte ne sort de la zone ni ne chevauche une autre).
 
 ## Historique et licence
 
-Game Pulse est en **version 0.x** : la **v1.0** sortira après une vérification complète des bugs. Les anciennes versions ont été renumérotées en 0.x (voir le début de [CHANGELOG.md](CHANGELOG.md)). Voir [CHANGELOG.md](CHANGELOG.md) pour le détail. Une première version écrite en Python est archivée dans la branche [`python-legacy`](https://github.com/korroaera/game-pulse/tree/python-legacy).
+Game Pulse est en **version 1.0**. Les versions d'avant ont été renumérotées en 0.x (voir le début de [CHANGELOG.md](CHANGELOG.md)). Voir [CHANGELOG.md](CHANGELOG.md) pour le détail. Une première version écrite en Python est archivée dans la branche [`python-legacy`](https://github.com/korroaera/game-pulse/tree/python-legacy).
 
 Licence **MIT** (voir `LICENSE`) : le projet est libre, tu peux le forker et l'améliorer.
 

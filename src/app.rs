@@ -33,10 +33,11 @@ use crate::{APP_NAME, VERSION};
 const RECORD_EVERY_SECONDS: f64 = 1.0;
 const GAUGE_TITLES: [&str; 5] = ["CPU", "GPU", "RAM", "VRAM (GPU)", "TEMP GPU"];
 const GAUGE_UNITS: [&str; 5] = ["%", "%", "%", "%", "°C"];
-const CHIP_TITLES: [&str; 7] = [
+const CHIP_TITLES: [&str; 8] = [
     "PUISSANCE GPU",
     "FRÉQ. GPU",
     "VENTILATEUR",
+    "FRÉQ. CPU",
     "TEMP CPU",
     "DISQUE",
     "NET REÇU",
@@ -59,8 +60,8 @@ struct View {
     values: [Option<f32>; 5],
     subtitles: [String; 5],
     names: [String; 5],
-    chips: [String; 7],
-    chip_titles: [&'static str; 7],
+    chips: [String; 8],
+    chip_titles: [&'static str; 8],
     diag: String,
     diag_color: Color32,
     net_name: String,
@@ -597,6 +598,10 @@ impl GamePulse {
             opt(gpu.and_then(|g| g.power_w), "W"),
             opt(gpu.and_then(|g| g.clock_mhz), "MHz"),
             opt(gpu.and_then(|g| g.fan_pct), "%"),
+            sample
+                .cpu_ghz
+                .map(|g| format!("{:.2} GHz", g))
+                .unwrap_or_else(|| "--".to_string()),
             cpu_temp
                 .map(|t| t.text())
                 .unwrap_or_else(|| "--".to_string()),
@@ -606,7 +611,7 @@ impl GamePulse {
         ];
         let mut chip_titles = CHIP_TITLES;
         if let Some(t) = cpu_temp {
-            chip_titles[3] = t.chip_title();
+            chip_titles[4] = t.chip_title();
         }
         let notes = diagnose(sample);
         let (diag, diag_color) = if !notes.is_empty() {
@@ -984,7 +989,7 @@ impl GamePulse {
             draw_process_list(painter, list, theme, &self.top);
         }
 
-        for (i, rect) in arrangement.chips.iter().enumerate().take(7) {
+        for (i, rect) in arrangement.chips.iter().enumerate().take(8) {
             draw_chip(painter, *rect, theme, view.chip_titles[i], &view.chips[i]);
         }
     }
@@ -2112,6 +2117,15 @@ pub fn run(args: Vec<String>) -> i32 {
     // --overlay : ouvre l'overlay des le lancement (utile pour les controles).
     if args.iter().any(|a| a == "--overlay") {
         settings.overlay = true;
+    }
+    // --theme <nom> : force un thème dès le lancement (utile pour les contrôles).
+    if let Some(key) = args
+        .iter()
+        .position(|a| a == "--theme")
+        .and_then(|i| args.get(i + 1))
+        .filter(|key| theme::exists(key))
+    {
+        settings.theme = key.clone();
     }
     let layout = layouts::get(&settings.layout);
     let zoom =
