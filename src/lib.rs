@@ -5,6 +5,7 @@ pub mod cpu_temp;
 pub mod display;
 pub mod fans;
 pub mod gpu_generic;
+pub mod hardware;
 pub mod history;
 pub mod instance;
 pub mod layouts;

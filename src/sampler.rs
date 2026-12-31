@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 
 use crate::cpu_temp::{CpuTemp, CpuTempReader};
 use crate::gpu_generic::WindowsGpu;
+use crate::hardware::CpuClock;
 use crate::sensors::Sample;
 use crate::sensors::{FastCollector, GpuInfo, GpuReader, ProcSnapshot, ProcessCollector};
 
@@ -50,6 +51,24 @@ impl Sampler {
         let gpu_latest: Arc<Mutex<Option<GpuInfo>>> = Arc::new(Mutex::new(None));
         let procs_latest: Arc<Mutex<Option<ProcSnapshot>>> = Arc::new(Mutex::new(None));
         let cpu_temp_latest: Arc<Mutex<Option<CpuTemp>>> = Arc::new(Mutex::new(None));
+        let ghz_latest: Arc<Mutex<Option<f32>>> = Arc::new(Mutex::new(None));
+
+        {
+            let stop = stop.clone();
+            let latest = ghz_latest.clone();
+            thread::spawn(move || {
+                // Fréquence réelle du processeur (turbo compris), une fois par seconde.
+                let clock = CpuClock::new();
+                while !stop.load(Ordering::Relaxed) {
+                    if let Some(ghz) = clock.as_ref().and_then(|c| c.read_ghz())
+                        && let Ok(mut slot) = latest.lock()
+                    {
+                        *slot = Some(ghz);
+                    }
+                    sleep_unless_stopped(&stop, Duration::from_millis(1000));
+                }
+            });
+        }
 
         {
             let stop = stop.clone();
@@ -120,6 +139,9 @@ impl Sampler {
                     let mut sample = collector.sample();
                     sample.gpu = gpu_latest.lock().ok().and_then(|slot| slot.clone());
                     sample.cpu_temp = cpu_temp_latest.lock().ok().and_then(|slot| *slot);
+                    if let Some(ghz) = ghz_latest.lock().ok().and_then(|slot| *slot) {
+                        sample.cpu_ghz = Some(ghz);
+                    }
                     let fresh = procs_latest.lock().ok().and_then(|mut slot| slot.take());
                     if let Some(snapshot) = fresh {
                         disk = (snapshot.disk_read_bps, snapshot.disk_write_bps);

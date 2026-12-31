@@ -12,6 +12,7 @@ use eframe::egui::{
 
 use crate::display::{self, FPS_MODES, SIZES};
 use crate::fans::{self, FanController, FanMode, NvmlFans};
+use crate::hardware::HardwareInfo;
 use crate::history::{self, CsvRecorder, History, Series};
 use crate::layouts::{self, Arrangement, LAYOUTS, LayoutInfo, SectionSpec, TitlePlan};
 use crate::sampler::{self, HISTORY_SECONDS, Sampler};
@@ -30,7 +31,7 @@ use crate::window_fx;
 use crate::{APP_NAME, VERSION};
 
 const RECORD_EVERY_SECONDS: f64 = 1.0;
-const GAUGE_TITLES: [&str; 5] = ["CPU", "GPU", "RAM", "VRAM", "TEMP GPU"];
+const GAUGE_TITLES: [&str; 5] = ["CPU", "GPU", "RAM", "VRAM (GPU)", "TEMP GPU"];
 const GAUGE_UNITS: [&str; 5] = ["%", "%", "%", "%", "°C"];
 const CHIP_TITLES: [&str; 7] = [
     "PUISSANCE GPU",
@@ -57,6 +58,7 @@ static START_ON_FANS: AtomicBool = AtomicBool::new(false);
 struct View {
     values: [Option<f32>; 5],
     subtitles: [String; 5],
+    names: [String; 5],
     chips: [String; 7],
     chip_titles: [&'static str; 7],
     diag: String,
@@ -130,6 +132,8 @@ pub struct GamePulse {
     layout: &'static LayoutInfo,
     history: History,
     recorder: CsvRecorder,
+    /// Matériel du PC (nom du processeur, type de mémoire vive), lu une fois au démarrage.
+    hardware: HardwareInfo,
     sampler: Sampler,
     last: Option<Sample>,
     top: Vec<ProcInfo>,
@@ -210,6 +214,7 @@ impl GamePulse {
             overlay_start: None,
             history: History::new(sampler::history_len()),
             recorder: CsvRecorder::new(history::default_record_folder()),
+            hardware: HardwareInfo::detect(),
             sampler,
             last: None,
             top: Vec::new(),
@@ -538,6 +543,7 @@ impl GamePulse {
             return View {
                 values: [None; 5],
                 subtitles: Default::default(),
+                names: Default::default(),
                 chips: std::array::from_fn(|_| "--".to_string()),
                 chip_titles: CHIP_TITLES,
                 diag: "En attente des mesures…".to_string(),
@@ -562,13 +568,13 @@ impl GamePulse {
         ];
         let subtitles = [
             match (sample.cpu_ghz, cpu_temp) {
-                (Some(g), Some(t)) => format!("{:.1} GHz · {}", g, t.text()),
+                (Some(g), Some(t)) => format!("{:.1} GHz · {}", g, t.label_text()),
                 (Some(g), None) => format!("{:.1} GHz", g),
-                (None, Some(t)) => t.text(),
+                (None, Some(t)) => t.label_text(),
                 (None, None) => String::new(),
             },
             match gpu {
-                Some(g) => short_gpu_name(&g.name),
+                Some(g) => g.temp_c.map(|t| format!("{:.0} °C", t)).unwrap_or_default(),
                 None => "carte graphique non détectée".to_string(),
             },
             format!("{:.1} / {:.0} Go", sample.ram_used_gb, sample.ram_total_gb),
@@ -576,6 +582,13 @@ impl GamePulse {
                 Some((used, total)) => format!("{:.0} / {:.0} Mo", used, total),
                 None => String::new(),
             },
+            String::new(),
+        ];
+        let names = [
+            self.hardware.cpu_name.clone().unwrap_or_default(),
+            gpu.map(|g| short_gpu_name(&g.name)).unwrap_or_default(),
+            self.hardware.ram.label().unwrap_or_default(),
+            String::new(),
             String::new(),
         ];
         let net_down = format_bitrate(sample.net_down_bps);
@@ -621,6 +634,7 @@ impl GamePulse {
         View {
             values,
             subtitles,
+            names,
             chips,
             chip_titles,
             diag,
@@ -637,7 +651,7 @@ impl GamePulse {
     fn overlay_rows(&self) -> Vec<OverlayRow> {
         let theme = self.theme;
         let Some(sample) = &self.last else {
-            return ["CPU", "GPU", "RAM", "VRAM", "NET"]
+            return ["CPU", "GPU", "RAM", "VRAM (GPU)", "NET"]
                 .iter()
                 .map(|name| (*name, "--".to_string(), theme.dim))
                 .collect();
@@ -679,7 +693,7 @@ impl GamePulse {
                 load_color(sample.ram_pct, theme),
             ),
             (
-                "VRAM",
+                "VRAM (GPU)",
                 vram.map(|v| format!("{:.0}%", v))
                     .unwrap_or_else(|| "N/A".to_string()),
                 vram.map(|v| load_color(v, theme)).unwrap_or(theme.dim),
@@ -873,6 +887,7 @@ impl GamePulse {
                 shown: self.shown[i],
                 maximum: 100.0,
                 subtitle: &view.subtitles[i],
+                name: &view.names[i],
                 is_temperature: i == 4,
             };
             draw_gauge(painter, *rect, theme, &gauge);
@@ -1362,7 +1377,7 @@ impl GamePulse {
                     values: self.history.series(Series::Gpu),
                 },
                 GraphSeries {
-                    label: "VRAM",
+                    label: "VRAM (GPU)",
                     value_text: format!("{:.0}%", last(Series::Vram)),
                     color: theme.ram,
                     values: self.history.series(Series::Vram),

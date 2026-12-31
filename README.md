@@ -73,7 +73,8 @@ Le processeur, la mémoire, le réseau, le disque et les processus fonctionnent 
 
 | Élément | Contenu |
 |---|---|
-| **5 jauges** | Processeur, carte graphique, mémoire, mémoire vidéo, température de la carte graphique. Chaque jauge glisse en douceur vers sa valeur et change de couleur avec la charge. |
+| **5 jauges** | Processeur (CPU), carte graphique (GPU), mémoire vive (RAM), mémoire vidéo (**VRAM (GPU)** : la mémoire de la carte graphique), température de la carte graphique. Chaque jauge glisse en douceur vers sa valeur et change de couleur avec la charge. |
+| **Dans chaque carte** | Le **nom du composant en haut à droite** (par exemple « i7-4790K », « GTX 1070 », « DDR3 1600 MHz » : la génération et la vitesse de la mémoire vive) et, en bas, une information utile : fréquence du processeur (et sa température), température de la carte graphique, mémoire utilisée sur la mémoire totale. Si la carte est trop étroite pour le nom, il est raccourci (« DDR3 ») ou masqué. |
 | **Courbes des 2 dernières minutes** | CPU, GPU et RAM. Les courbes glissent en continu vers la gauche. |
 | **Graphique réseau** | Débit reçu et envoyé de la carte réseau principale, comme le Gestionnaire des tâches (voir [Réseau](#réseau)). |
 | **Top processus** | Les programmes qui consomment le plus de processeur, avec leur mémoire. Les processus du même nom sont regroupés (par exemple « chrome (12) »). |
@@ -208,14 +209,14 @@ Windows ne donne pas la température des cœurs du processeur sans un pilote sp�
 | Source | Ce que tu vois | Précision |
 |---|---|---|
 | **Un outil de capteurs déjà lancé** : LibreHardwareMonitor ou OpenHardwareMonitor | `45 °C`, case **TEMP CPU** | La vraie température du processeur (« CPU Package » chez Intel, « Tctl/Tdie » chez AMD). |
-| **Les zones thermiques ACPI de Windows** (rien à installer) | `~30 °C`, case **TEMP ACPI** | **Approximative** : c'est la température d'une zone de la carte mère ou du boîtier, pas des cœurs. Sur beaucoup de PC de bureau, elle ne bouge presque pas. |
+| **La température générale du PC, donnée par Windows** (rien à installer ; son nom technique est « zone thermique ACPI ») | `~30 °C`, case **TEMP PC** (sous la jauge CPU : « PC ~30 °C ») | **Approximative** : c'est la température d'une zone de la carte mère ou du boîtier, pas des cœurs du processeur. Sur beaucoup de PC de bureau, elle ne bouge presque pas. |
 
-Le signe **~** et le mot **ACPI** rappellent que cette valeur n'est pas celle du processeur.
+Le signe **~** et le mot **PC** rappellent que cette valeur n'est pas celle du processeur.
 
 **Pour avoir la vraie température**
 1. Télécharge [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) (libre et gratuit) et lance-le **en administrateur** (il en a besoin pour lire le processeur).
 2. Dans son menu **Options**, ouvre **Remote Web Server** et clique sur **Run** (port 8085, le réglage par défaut).
-3. Laisse-le ouvert. Game Pulse le repère tout seul (au bout de 10 secondes au plus) et passe en **TEMP CPU**. Si tu fermes l'outil, Game Pulse revient à la valeur ACPI.
+3. Laisse-le ouvert. Game Pulse le repère tout seul (au bout de 10 secondes au plus) et passe en **TEMP CPU**. Si tu fermes l'outil, Game Pulse revient à la valeur « TEMP PC ».
 
 Où la température apparaît : sous la jauge CPU (à côté de la fréquence), dans la case de la température, dans l'overlay, et dans le fichier CSV (seulement pour la vraie température). Avec un outil de capteurs, le diagnostic prévient à partir de **90 °C**.
 
@@ -223,7 +224,7 @@ Game Pulse ne se connecte qu'à `127.0.0.1` (ton propre PC) pour parler à l'out
 
 ## Overlay
 
-Un petit affichage transparent qui reste au-dessus de tout : CPU (charge et température), GPU (charge et température), RAM, mémoire vidéo et débit réseau reçu. **Glisse-le** pour le déplacer et **double-clique** dessus pour le fermer. Sa position est retenue.
+Un petit affichage transparent qui reste au-dessus de tout : CPU (charge et température), GPU (charge et température), RAM, mémoire vidéo (**VRAM (GPU)**, celle de la carte graphique) et débit réseau reçu. **Glisse-le** pour le déplacer et **double-clique** dessus pour le fermer. Sa position est retenue.
 
 Il s'affiche au-dessus des jeux en **fenêtré** et en **plein écran fenêtré** (« sans bordure »). Il ne peut pas s'afficher au-dessus du plein écran « exclusif » : c'est une limite de Windows.
 
@@ -239,12 +240,13 @@ Tout reste sur ton PC. Le programme **n'envoie rien sur internet**, ne demande *
 
 - **Carte graphique** : NVIDIA complète (via NVML, installé avec les pilotes). Pour AMD, Intel et les autres, seules la charge et la mémoire vidéo sont mesurées, par les compteurs de Windows ; je n'ai pu essayer que sur une carte NVIDIA, la lecture AMD/Intel est testée par des essais sur des données types, pas sur du vrai matériel AMD ou Intel.
 - **Température du processeur** : la vraie valeur demande LibreHardwareMonitor ou OpenHardwareMonitor lancé en administrateur (voir [Température du processeur](#température-du-processeur)). Sans eux, seule la zone ACPI de Windows est affichée, qui est approximative. La lecture de ces outils est testée avec des données types et un faux serveur local, pas avec le vrai logiciel.
+- **Mémoire vive** : la génération (DDR, DDR2, DDR3, DDR4, DDR5) et la vitesse viennent de la description du PC (SMBIOS), lue sans droits administrateur. Certains PC (machines virtuelles, ordinateurs portables) ne la donnent pas : le nom de la mémoire est alors masqué. La vitesse affichée est celle utilisée, qui peut être plus basse que celle écrite sur les barrettes.
 - **FPS** : non disponibles dans cette version.
 - **Disque** : le débit est estimé en additionnant les lectures et écritures des processus. Il peut différer légèrement du Gestionnaire des tâches.
 - **Réseau** : un seul adaptateur est affiché (le principal).
 - **Overlay** : pas au-dessus du plein écran exclusif (voir plus haut).
 - **Mémoire** : le programme utilise environ 100 Mo, car le dessin passe par le pilote graphique (OpenGL).
-- **Consommation** : mesurée à environ 0,8 % du processeur au repos pour la v1.0.0. Elle n'a pas été remesurée pour la v1.1.0, qui dessine plus souvent pour être plus fluide ; le mode **Éco** la réduit.
+- **Consommation** : mesurée à environ 0,8 % du processeur au repos pour la v0.1.0. Elle n'a pas été remesurée pour la v0.2.0, qui dessine plus souvent pour être plus fluide ; le mode **Éco** la réduit.
 - Développé et essayé sur Windows 10 avec une carte GTX 1070 uniquement.
 
 ## Compiler le programme soi-même
@@ -269,6 +271,7 @@ L'icône se redessine avec `powershell -ExecutionPolicy Bypass -File assets\make
 |---|---|
 | `src/sensors.rs` | Mesures : processeur, mémoire, réseau, processus, carte NVIDIA (NVML), diagnostic. |
 | `src/cpu_temp.rs` | Température du processeur : outil de capteurs sur ce PC, sinon zones ACPI de Windows. |
+| `src/hardware.rs` | Nom du processeur, génération et vitesse de la mémoire vive (SMBIOS), fréquence réelle du processeur. |
 | `src/gpu_generic.rs` | Carte graphique AMD, Intel et autres : charge et mémoire par les compteurs Windows. |
 | `src/sampler.rs` | Tâches de mesure en arrière-plan (rapide, carte graphique, processus). |
 | `src/history.rs` | Historique horodaté des courbes et enregistrement CSV. |
@@ -283,7 +286,7 @@ Le projet compte plus de 120 tests automatiques (`cargo test`) : mesures, histor
 
 ## Historique et licence
 
-Voir [CHANGELOG.md](CHANGELOG.md). Une première version écrite en Python est archivée dans la branche [`python-legacy`](https://github.com/korroaera/game-pulse/tree/python-legacy).
+Game Pulse est en **version 0.x** : la **v1.0** sortira après une vérification complète des bugs. Les anciennes versions ont été renumérotées en 0.x (voir le début de [CHANGELOG.md](CHANGELOG.md)). Voir [CHANGELOG.md](CHANGELOG.md) pour le détail. Une première version écrite en Python est archivée dans la branche [`python-legacy`](https://github.com/korroaera/game-pulse/tree/python-legacy).
 
 Licence **MIT** (voir `LICENSE`) : le projet est libre, tu peux le forker et l'améliorer.
 

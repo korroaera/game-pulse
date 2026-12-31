@@ -305,6 +305,8 @@ pub struct FastCollector {
     sys: System,
     networks: Networks,
     last: Instant,
+    /// Nombre de mesures faites (la fréquence de secours est lue de temps en temps).
+    ticks: u32,
 }
 
 impl FastCollector {
@@ -317,6 +319,7 @@ impl FastCollector {
             sys,
             networks,
             last: Instant::now(),
+            ticks: 0,
         })
     }
 
@@ -326,6 +329,10 @@ impl FastCollector {
         self.last = now;
 
         self.sys.refresh_cpu_usage();
+        if self.ticks % 8 == 0 {
+            self.sys.refresh_cpu_frequency();
+        }
+        self.ticks = self.ticks.wrapping_add(1);
         self.sys.refresh_memory();
         self.networks.refresh(true);
 

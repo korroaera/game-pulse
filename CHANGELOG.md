@@ -1,6 +1,38 @@
 # Historique des versions
 
-## v2.0.0 — version finale
+**Numérotation** : Game Pulse est en version 0.x. La **v1.0** sortira après une vérification complète des bugs. Les anciennes versions ont été renumérotées ainsi :
+
+| Ancien numéro | Numéro actuel |
+|---|---|
+| 1.0.0 | 0.1.0 |
+| 1.1.0 à 1.1.5 | 0.2.0 à 0.2.5 |
+| 1.2.0, 1.2.1 | 0.3.0, 0.3.1 |
+| 1.3.0 à 1.3.2 | 0.4.0 à 0.4.2 |
+| 1.4.0 | 0.5.0 |
+| 2.0.0 | 0.6.0 |
+
+Les programmes téléchargeables des anciennes versions affichent encore leur ancien numéro dans leurs propriétés (le fichier n'a pas été refabriqué).
+
+## v0.9.0
+
+**Nouveautés**
+- **Le nom de chaque composant dans sa carte**, en haut à droite : le processeur (« i7-4790K »), la carte graphique (« GTX 1070 ») et la mémoire vive avec sa **génération et sa vitesse** (« DDR3 1600 MHz »). DDR, DDR2, DDR3, DDR4 et DDR5 sont reconnues (ainsi que LPDDR3, 4 et 5). Dans une carte trop étroite, le nom est raccourci (« DDR3 ») ou masqué plutôt que de déborder sur le titre.
+- **Température de la carte graphique** sous la jauge GPU.
+- **Mémoire vidéo : « VRAM (GPU) »** à la place de « VRAM », pour que tout le monde comprenne qu'il s'agit de la mémoire de la carte graphique (jauge, overlay et graphique de la page Ventilateurs).
+- **Fréquence réelle du processeur** (turbo compris, comme le Gestionnaire des tâches).
+
+**Corrections**
+- **La fréquence du processeur n'était jamais affichée** (la case « FRÉQ. CPU » restait sur « -- » et le « GHz » manquait sous la jauge) : la mesure n'était pas demandée au système. Elle est maintenant lue par les compteurs de Windows.
+- **« TEMP ACPI » devenait incompréhensible** : renommé **« TEMP PC »** (température générale du PC donnée par Windows, approximative). Sous la jauge CPU, elle s'écrit « PC ~30 °C » pour ne pas la confondre avec la température du processeur.
+
+**Numérotation** : passage en version 0.x (voir plus bas). Ce contenu était prévu comme « version finale » ; la v1.0 viendra après la vérification des bugs.
+
+**Vérifié / non vérifié**
+- Sur le PC de test : nom du processeur, mémoire (DDR3, 1600 MHz, identique à ce que donne Windows) et fréquence (environ 4,5 GHz en turbo) lus correctement.
+- Des tests automatiques dessinent les cartes et vérifient la présence des noms dans les 9 vues à leur taille par défaut, et leur absence quand la carte est trop étroite.
+- Non vérifié : DDR4 et DDR5 (testés sur des données types, pas sur du vrai matériel), AMD, Intel graphique, Windows 11, aspect réel à l'écran de tous les thèmes.
+
+## v0.6.0
 
 **Nouveauté : la température du processeur**
 - Affichée **sous la jauge CPU** (à côté de la fréquence), dans la **case TEMP CPU**, dans l'**overlay**, et dans le **fichier CSV** (colonne `cpu_temp_c`).
@@ -16,7 +48,7 @@
 - Lecture ACPI essayée sur un vrai PC (Windows 10) : elle fonctionne, mais la valeur est presque fixe sur un PC de bureau (c'est la limite de cette source).
 - Pas essayé avec le vrai LibreHardwareMonitor ni OpenHardwareMonitor.
 
-## v1.4.0
+## v0.5.0
 
 **Nouveautés**
 - **Toutes les cartes graphiques** : NVIDIA (toutes les mesures, comme avant), mais aussi **AMD, Intel** et les autres. Pour ces cartes, la charge et la mémoire vidéo sont lues par les compteurs de performance de Windows (la langue de Windows n'a pas d'importance). La température, la puissance, la fréquence et le ventilateur ne sont pas fournis par Windows pour ces cartes : ils restent en « N/A ». Le contrôle du ventilateur reste réservé aux cartes NVIDIA.
@@ -31,7 +63,7 @@
 **Consommation**
 - Les mesures de la carte et des processus sont un peu moins fréquentes (4 fois par seconde et toutes les 2 secondes). Les jauges glissent de toute façon entre deux mesures.
 - Fenêtre réduite avec l'overlay ouvert (cas d'un jeu en plein écran) : l'appli ne redessine que 5 fois par seconde.
-## v1.3.2
+## v0.4.2
 
 **Corrections**
 - **Ligne noire et halo autour de la fenêtre** (et de l'overlay) : Windows dessinait une ombre autour de la fenêtre et la bibliothèque décalait la zone de dessin d'un pixel, ce qui laissait une ligne sombre en haut, des coins noirs et un halo gris. L'ombre et le décalage sont supprimés. Mesuré sur un fond blanc : le bord de la fenêtre est maintenant net, sans liseré.
@@ -39,12 +71,12 @@
 
 **Dépôt**
 - `GamePulse-Setup.exe` (l'installateur) est maintenant à la racine du dépôt, visible dans la liste des fichiers, en plus de la page des releases.
-## v1.3.1
+## v0.4.1
 
 **Nouveautés**
 - **Page Ventilateurs** : un graphique de la carte graphique remplit la place libre. Il montre sur les 2 dernières minutes la **charge**, la **VRAM** et la **température** (l'axe va de 0 à 100 : en %, et en °C pour la température).
 
-## v1.3.0
+## v0.4.0
 
 **Nouveautés**
 - **Contrôle du ventilateur de la carte graphique** (page **Ventilateurs** du menu à trois traits) : curseur de vitesse, bouton **APPLIQUER** et bouton **AUTOMATIQUE**. Seul le ventilateur de la carte NVIDIA est concerné.
@@ -58,7 +90,7 @@
 
 **Corrections**
 - Les contours noirs autour de la fenêtre et de l'overlay (aux coins arrondis) sont supprimés.
-## v1.2.1
+## v0.3.1
 
 **Nouveautés**
 - **Installateur** : `GamePulse-Setup.exe`. Sans droits administrateur, avec raccourci Bureau et lancement au démarrage en option, désinstallation propre (les réglages sont supprimés seulement si tu le demandes, les enregistrements CSV jamais). La version portable s'appelle `GamePulse-Portable.exe`.
@@ -67,39 +99,39 @@
 **Corrections**
 - **Plusieurs fenêtres** : double-cliquer plusieurs fois sur le programme ouvrait plusieurs fenêtres. Un seul Game Pulse tourne maintenant à la fois ; un nouveau lancement ramène la fenêtre déjà ouverte au premier plan.
 - La position d'une fenêtre agrandie n'est plus enregistrée comme position de démarrage.
-## v1.2.0
+## v0.3.0
 
 **Nouveautés**
 - **Menu à gauche** : un bouton à trois traits, à gauche du logo, ouvre une liste de pages. Pour l'instant : **Tableau de bord** (l'affichage habituel) et **Ventilateurs**. La page Ventilateurs est vide : le contrôle des ventilateurs sera ajouté plus tard. Pour fermer le menu : clique en dehors, appuie sur Échap, ou choisis une page.
 
-## v1.1.5
+## v0.2.5
 
 **Corrections**
 - **Courbes qui « pètent un câble » au bout d'un moment** : quand la fenêtre était assez étroite, l'appli ne gardait qu'un point sur deux, et ce choix changeait à chaque nouvelle mesure. Les pics apparaissaient et disparaissaient d'une image à l'autre. Tous les points sont maintenant tracés, donc la courbe glisse sans sauter.
 
-## v1.1.4
+## v0.2.4
 
 **Corrections**
 - **Changer la taille (ou la vue) quand la fenêtre est agrandie** : la fenêtre quittait le plein écran mais reprenait son ancienne taille au lieu de la nouvelle. Elle repasse maintenant d'abord en taille normale, puis prend la taille choisie.
 
-## v1.1.3
+## v0.2.3
 
 **Corrections**
 - **Overlay** : quand on change la taille de l'interface avec l'overlay ouvert, le cadre suit maintenant la taille du texte (avant, le texte grossissait mais pas le cadre).
 - **Carré vide** : les flèches ↓ et ↑ n'existent pas dans la police et s'affichaient comme un carré. Elles sont remplacées par du texte (« NET REÇU », « NET ENVOI »), et l'overlay affiche le débit sans flèche.
 
-## v1.1.2
+## v0.2.2
 
 **Corrections**
 - **Overlay** : il s'ouvrait trop grand et sa position était multipliée par le zoom à chaque ouverture, jusqu'à sortir de l'écran (l'overlay semblait ne plus fonctionner). Taille et position sont maintenant correctes, et une position enregistrée hors de l'écran est ignorée.
 - **Économie** : quand la fenêtre est réduite, l'appli ne redessine presque plus.
 
-## v1.1.1
+## v0.2.1
 
 **Corrections**
 - **Jauges plus fluides** : les barres glissent maintenant doucement vers leur nouvelle valeur (moins d'une seconde pour une grande variation) au lieu de sauter d'un coup, par exemple de 42 à 100. Le mouvement ralentit en douceur à l'arrivée.
 
-## v1.1.0
+## v0.2.0
 
 **Nouveautés**
 - **Graphique réseau** façon Gestionnaire des tâches : débit reçu et envoyé de la carte principale (détectée automatiquement, nom affiché), en bits par seconde, avec une échelle qui s'adapte au trafic.
@@ -125,11 +157,11 @@
 - La position de la fenêtre et de l'overlay est maintenant bien retenue quelle que soit la taille choisie.
 - L'overlay ne « saute » plus quand on le déplace.
 
-**Réglages** : deux nouveaux (`size`, `fps`). Le fichier d'une v1.0.0 est lu sans problème.
+**Réglages** : deux nouveaux (`size`, `fps`). Le fichier d'une v0.1.0 est lu sans problème.
 
 **Tests** : plus de 80 tests automatiques, dont le placement de chaque vue à plusieurs tailles de fenêtre.
 
-## v1.0.0
+## v0.1.0
 
 Première version, écrite en Rust.
 

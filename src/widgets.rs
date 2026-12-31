@@ -222,6 +222,8 @@ pub struct Gauge<'a> {
     pub shown: f32,
     pub maximum: f32,
     pub subtitle: &'a str,
+    /// Nom du composant (« GTX 1070 »...), affiché en haut à droite s'il y a la place.
+    pub name: &'a str,
     pub is_temperature: bool,
 }
 
@@ -246,8 +248,43 @@ pub fn gauge_color(gauge: &Gauge, theme: &Theme) -> Color32 {
     }
 }
 
+/// Écrit le nom du composant en haut à droite de la carte, à condition qu'il y ait la place
+/// à côté du titre (le texte est réduit au besoin, sinon il n'est pas affiché).
+fn draw_component_name(painter: &Painter, rect: Rect, theme: &Theme, title: &str, name: &str) {
+    if name.is_empty() {
+        return;
+    }
+    let title_width = painter
+        .layout_no_wrap(title.to_string(), font(12.0), theme.dim)
+        .size()
+        .x;
+    // Place libre entre le bord de la carte et le titre (centré).
+    let room = (rect.width() - title_width) / 2.0 - 20.0;
+    // Le nom entier d'abord ; si la carte est trop étroite, seulement son premier mot
+    // (« DDR3 1600 MHz » devient « DDR3 »).
+    let first_word = name.split_whitespace().next().unwrap_or(name);
+    for candidate in [name, first_word] {
+        for size in [11.0, 10.0, 9.0, 8.0] {
+            let width = painter
+                .layout_no_wrap(candidate.to_string(), font(size), theme.dim)
+                .size()
+                .x;
+            if width <= room {
+                painter.text(
+                    pos2(rect.max.x - 12.0, rect.min.y + 14.0),
+                    Align2::RIGHT_CENTER,
+                    candidate,
+                    font(size),
+                    theme.dim,
+                );
+                return;
+            }
+        }
+    }
+}
 /// Jauge circulaire à lueur. La couleur suit la charge.
 pub fn draw_gauge(painter: &Painter, rect: Rect, theme: &Theme, gauge: &Gauge) {
+    draw_component_name(painter, rect, theme, gauge.title, gauge.name);
     let (center, radius, pen, side) = gauge_geometry(rect);
     const START: f32 = 135.0;
     const SWEEP: f32 = 270.0;
@@ -1138,6 +1175,113 @@ mod tests {
         }
     }
 
+    /// Les textes dessinés par `draw` (pour vérifier ce qui apparaît vraiment dans une carte).
+    fn drawn_texts(draw: impl Fn(&Painter)) -> Vec<String> {
+        fn collect(shape: &Shape, out: &mut Vec<String>) {
+            match shape {
+                Shape::Text(text) => out.push(text.galley.text().to_string()),
+                Shape::Vec(shapes) => shapes.iter().for_each(|s| collect(s, out)),
+                _ => {}
+            }
+        }
+        let ctx = eframe::egui::Context::default();
+        let mut output = ctx.run_ui(Default::default(), |ui| draw(ui.painter()));
+        output.textures_delta.clear();
+        let mut texts = Vec::new();
+        for clipped in &output.shapes {
+            collect(&clipped.shape, &mut texts);
+        }
+        texts
+    }
+
+    fn gauge_with_name(name: &str) -> Gauge<'_> {
+        Gauge {
+            title: "CPU",
+            unit: "%",
+            value: Some(50.0),
+            shown: 50.0,
+            maximum: 100.0,
+            subtitle: "",
+            name,
+            is_temperature: false,
+        }
+    }
+
+    #[test]
+    fn nom_du_composant_selon_la_place() {
+        let theme = crate::theme::get("cyber");
+        let wide = Rect::from_min_size(Pos2::ZERO, vec2(300.0, 260.0));
+        let narrow = Rect::from_min_size(Pos2::ZERO, vec2(118.0, 135.0));
+        let shown = |rect: Rect, name: &str| {
+            drawn_texts(|p| draw_gauge(p, rect, theme, &gauge_with_name(name)))
+        };
+        let texts = shown(wide, "i7-4790K");
+        assert!(texts.iter().any(|t| t == "i7-4790K"), "{texts:?}");
+        assert!(texts.iter().any(|t| t == "CPU"), "le titre reste affiché");
+        // Carte étroite : pas de place pour le nom entier, ni pour son premier mot « NVIDIA » :
+        // rien n'est dessiné (et rien ne déborde sur le titre).
+        let texts = shown(narrow, "NVIDIA GeForce GTX 1070 Ti");
+        assert!(!texts.iter().any(|t| t.contains("1070")), "{texts:?}");
+        assert!(texts.iter().any(|t| t == "CPU"));
+        // Pas de nom : rien d'ajouté.
+        let count_with = shown(wide, "i7-4790K").len();
+        let count_without = shown(wide, "").len();
+        assert_eq!(count_with, count_without + 1);
+    }
+
+    #[test]
+    fn noms_visibles_dans_chaque_vue() {
+        let theme = crate::theme::get("cyber");
+        for info in layouts::LAYOUTS.iter() {
+            let real = Rect::from_min_size(Pos2::ZERO, vec2(info.size.0, info.size.1));
+            let zones = layouts::regions(real, layouts::estimate_title_rows(info.size.0));
+            let arrangement = layouts::arrange(info.key, zones.body);
+            let mut report = Vec::new();
+            for (index, name) in ["i7-4790K", "GTX 1070", "DDR3 1600 MHz"].iter().enumerate() {
+                let Some(rect) = arrangement.gauges.get(index) else {
+                    continue;
+                };
+                let texts = drawn_texts(|p| draw_gauge(p, *rect, theme, &gauge_with_name(name)));
+                report.push(format!(
+                    "{} (carte {:.0} pt) : {}",
+                    name,
+                    rect.width(),
+                    if texts.iter().any(|t| t == name) {
+                        "oui"
+                    } else {
+                        "non"
+                    }
+                ));
+            }
+            eprintln!("vue {:<10} {}", info.key, report.join(" | "));
+        }
+    }
+
+    #[test]
+    fn noms_toujours_affiches_dans_chaque_vue() {
+        let theme = crate::theme::get("cyber");
+        let cases = [
+            (0, "i7-4790K", "i7-4790K"),
+            (1, "GTX 1070", "GTX 1070"),
+            (2, "DDR3 1600 MHz", "DDR3"),
+        ];
+        for info in layouts::LAYOUTS.iter() {
+            let real = Rect::from_min_size(Pos2::ZERO, vec2(info.size.0, info.size.1));
+            let zones = layouts::regions(real, layouts::estimate_title_rows(info.size.0));
+            let arrangement = layouts::arrange(info.key, zones.body);
+            for (index, name, short) in cases {
+                let rect = arrangement.gauges[index];
+                let texts = drawn_texts(|p| draw_gauge(p, rect, theme, &gauge_with_name(name)));
+                assert!(
+                    texts.iter().any(|t| t == name || t == short),
+                    "vue {} : « {name} » absent d'une carte de {:.0} pt",
+                    info.key,
+                    rect.width()
+                );
+            }
+        }
+    }
+
     #[test]
     fn couleur_de_la_jauge() {
         let theme = crate::theme::get("cyber");
@@ -1148,6 +1292,7 @@ mod tests {
             shown: 100.0,
             maximum: 100.0,
             subtitle: "",
+            name: "",
             is_temperature: false,
         };
         assert_eq!(gauge_color(&gauge, theme), theme.high);

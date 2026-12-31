@@ -168,7 +168,7 @@ mod tests {
 
     #[test]
     fn ancien_fichier_de_la_v1_0() {
-        // La v1.0.0 ne connaissait ni la taille ni la fluidité : elles prennent leur valeur par défaut.
+        // La v0.1.0 ne connaissait ni la taille ni la fluidité : elles prennent leur valeur par défaut.
         let path = temp_file("ancien");
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(

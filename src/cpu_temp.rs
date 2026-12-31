@@ -7,7 +7,7 @@
 //!    petit serveur web local activé (port 8085). C'est la vraie température du processeur.
 //! 2. **Les zones thermiques ACPI de Windows** : sans droits, sans outil. C'est une température de
 //!    la carte mère ou du boîtier du processeur : elle est approximative (parfois presque fixe sur
-//!    un PC de bureau). Elle est toujours affichée avec le signe « ~ » et le mot ACPI.
+//!    un PC de bureau). Elle est toujours affichée avec le signe « ~ » et le mot « PC ».
 //!
 //! Rien ne sort de l'ordinateur : la seule connexion est vers 127.0.0.1 (ce même PC).
 
@@ -41,7 +41,16 @@ impl CpuTemp {
         }
     }
 
-    /// Même chose pour l'overlay, sans espace avant le « °C ».
+    /// Texte sous la jauge CPU : « 45 °C » (vrai capteur) ou « PC ~30 °C » (température
+    /// générale du PC donnée par Windows, approximative).
+    pub fn label_text(&self) -> String {
+        match self.source {
+            TempSource::Sensor => self.text(),
+            TempSource::Acpi => format!("PC {}", self.text()),
+        }
+    }
+
+    /// Méme chose pour l'overlay, sans espace avant le « °C ».
     pub fn short_text(&self) -> String {
         match self.source {
             TempSource::Sensor => format!("{:.0}°C", self.celsius),
@@ -53,7 +62,7 @@ impl CpuTemp {
     pub fn chip_title(&self) -> &'static str {
         match self.source {
             TempSource::Sensor => "TEMP CPU",
-            TempSource::Acpi => "TEMP ACPI",
+            TempSource::Acpi => "TEMP PC",
         }
     }
 
@@ -422,10 +431,12 @@ mod tests {
         };
         assert_eq!(sensor.text(), "45 °C");
         assert_eq!(acpi.text(), "~30 °C");
+        assert_eq!(sensor.label_text(), "45 °C");
+        assert_eq!(acpi.label_text(), "PC ~30 °C");
         assert_eq!(sensor.short_text(), "45°C");
         assert_eq!(acpi.short_text(), "~30°C");
         assert_eq!(sensor.chip_title(), "TEMP CPU");
-        assert_eq!(acpi.chip_title(), "TEMP ACPI");
+        assert_eq!(acpi.chip_title(), "TEMP PC");
     }
 
     /// Faux serveur local qui répond comme l'outil de capteurs.
