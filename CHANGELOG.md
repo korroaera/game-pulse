@@ -1,5 +1,20 @@
 # Historique des versions
 
+## v1.4.0
+
+**Nouveautés**
+- **Toutes les cartes graphiques** : NVIDIA (toutes les mesures, comme avant), mais aussi **AMD, Intel** et les autres. Pour ces cartes, la charge et la mémoire vidéo sont lues par les compteurs de performance de Windows (la langue de Windows n'a pas d'importance). La température, la puissance, la fréquence et le ventilateur ne sont pas fournis par Windows pour ces cartes : ils restent en « N/A ». Le contrôle du ventilateur reste réservé aux cartes NVIDIA.
+- **Plus de composant à installer** : le programme embarque ce dont il a besoin pour tourner sur un Windows 10 ou 11 neuf (plus de dépendance au runtime Visual C++).
+- **Message clair au démarrage** : si l'affichage ne peut pas démarrer (pilote graphique trop ancien, machine virtuelle sans accélération), une fenêtre explique quoi faire au lieu de ne rien afficher.
+
+**Corrections**
+- **Graphiques illisibles selon le thème** : les couleurs des courbes ont été revues thème par thème. Dans chacun des 12 thèmes, chaque courbe a un contraste d'au moins 4,5 contre le fond (norme de lisibilité WCAG), et les trois courbes se distinguent nettement les unes des autres. Un test automatique garde ces règles.
+- **Halo autour des gros traits** : le halo des jauges et des courbes est supprimé. Les traits sont nets, et le remplissage sous les courbes est plus discret.
+- **Overlay** : un rectangle blanc pouvait apparaître à l'ouverture, avant la première image. L'overlay reste caché jusqu'à ce qu'il soit dessiné (mesuré : le blanc passe de 19 % de la surface à 4 % au tout premier instant, puis 0,6 %, qui est le texte).
+
+**Consommation**
+- Les mesures de la carte et des processus sont un peu moins fréquentes (4 fois par seconde et toutes les 2 secondes). Les jauges glissent de toute façon entre deux mesures.
+- Fenêtre réduite avec l'overlay ouvert (cas d'un jeu en plein écran) : l'appli ne redessine que 5 fois par seconde.
 ## v1.3.2
 
 **Corrections**

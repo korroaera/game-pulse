@@ -1,0 +1,4 @@
+# Le runtime Visual C++ est integre a l'exe : il tourne sur un Windows 10 ou 11 vierge,
+# sans installer de composant supplementaire.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

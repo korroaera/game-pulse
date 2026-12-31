@@ -55,10 +55,19 @@ certutil -hashfile GamePulse-Setup.exe SHA256
 
 ### Ce qu'il faut sur le PC
 
-- Windows 10 ou 11.
-- Pour mesurer la **carte graphique** : une carte **NVIDIA** avec ses pilotes installés. Sans carte NVIDIA, le reste fonctionne (processeur, mémoire, réseau, disque, processus).
-- Une carte graphique compatible OpenGL (toutes les cartes récentes).
+- **Windows 10 (version 1709 ou plus récente) ou Windows 11**, 64 bits.
+- Aucun composant à installer : le programme embarque ce dont il a besoin.
+- Une carte graphique avec un pilote à jour, compatible **OpenGL 2 ou plus** (toutes les cartes récentes). Sans accélération graphique (machine virtuelle sans carte), une fenêtre explique le problème au démarrage.
 
+**Cartes graphiques gérées**
+
+| Carte | Ce qui est mesuré |
+|---|---|
+| **NVIDIA** | Charge, mémoire vidéo, température, puissance, fréquence, ventilateur, et contrôle du ventilateur. |
+| **AMD, Intel et autres** | Charge et mémoire vidéo (compteurs de performance de Windows). Température, puissance, fréquence et ventilateur : « N/A », car Windows ne les fournit pas. Pas de contrôle du ventilateur. |
+| **Aucune détectée** | Le processeur, la mémoire, le réseau, le disque et les processus fonctionnent quand même. |
+
+Le processeur, la mémoire, le réseau, le disque et les processus fonctionnent avec n'importe quel matériel.
 ## Ce que le programme affiche
 
 | Élément | Contenu |
@@ -207,7 +216,7 @@ Tout reste sur ton PC. Le programme **n'envoie rien sur internet**, ne demande *
 
 ## Limites connues
 
-- **Carte graphique** : seules les cartes **NVIDIA** sont mesurées (via NVML, installé avec les pilotes). AMD et Intel ne sont pas encore pris en charge.
+- **Carte graphique** : NVIDIA complète (via NVML, installé avec les pilotes). Pour AMD, Intel et les autres, seules la charge et la mémoire vidéo sont mesurées, par les compteurs de Windows ; je n'ai pu essayer que sur une carte NVIDIA, la lecture AMD/Intel est testée par des essais sur des données types, pas sur du vrai matériel AMD ou Intel.
 - **Température du processeur** : Windows ne la donne pas simplement, elle n'est donc pas affichée.
 - **FPS** : non disponibles dans cette version.
 - **Disque** : le débit est estimé en additionnant les lectures et écritures des processus. Il peut différer légèrement du Gestionnaire des tâches.
@@ -238,6 +247,7 @@ L'icône se redessine avec `powershell -ExecutionPolicy Bypass -File assets\make
 | Fichier | Rôle |
 |---|---|
 | `src/sensors.rs` | Mesures : processeur, mémoire, réseau, processus, carte NVIDIA (NVML), diagnostic. |
+| `src/gpu_generic.rs` | Carte graphique AMD, Intel et autres : charge et mémoire par les compteurs Windows. |
 | `src/sampler.rs` | Tâches de mesure en arrière-plan (rapide, carte graphique, processus). |
 | `src/history.rs` | Historique horodaté des courbes et enregistrement CSV. |
 | `src/display.rs` | Tailles de fenêtre, fluidité, lissage des jauges, échelle du réseau. |

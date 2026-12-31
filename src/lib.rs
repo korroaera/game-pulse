@@ -3,6 +3,7 @@
 pub mod app;
 pub mod display;
 pub mod fans;
+pub mod gpu_generic;
 pub mod history;
 pub mod instance;
 pub mod layouts;

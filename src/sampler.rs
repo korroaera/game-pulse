@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use crate::gpu_generic::WindowsGpu;
 use crate::sensors::Sample;
 use crate::sensors::{FastCollector, GpuInfo, GpuReader, ProcSnapshot, ProcessCollector};
 
@@ -52,15 +53,23 @@ impl Sampler {
             let stop = stop.clone();
             let latest = gpu_latest.clone();
             thread::spawn(move || {
-                let Some(reader) = GpuReader::new() else {
-                    return;
-                };
-                while !stop.load(Ordering::Relaxed) {
-                    let info = reader.read();
+                let publish = |info: Option<GpuInfo>| {
                     if let Ok(mut slot) = latest.lock() {
                         *slot = info;
                     }
-                    sleep_unless_stopped(&stop, Duration::from_millis(150));
+                };
+                if let Some(reader) = GpuReader::new() {
+                    // Carte NVIDIA : toutes les mesures (température, puissance, ventilateur...).
+                    while !stop.load(Ordering::Relaxed) {
+                        publish(reader.read());
+                        sleep_unless_stopped(&stop, Duration::from_millis(250));
+                    }
+                } else if let Some(mut generic) = WindowsGpu::new() {
+                    // AMD, Intel ou autre : charge et mémoire vidéo par les compteurs de Windows.
+                    while !stop.load(Ordering::Relaxed) {
+                        publish(generic.read());
+                        sleep_unless_stopped(&stop, Duration::from_millis(250));
+                    }
                 }
             });
         }
@@ -73,7 +82,7 @@ impl Sampler {
                     return;
                 };
                 while !stop.load(Ordering::Relaxed) {
-                    sleep_unless_stopped(&stop, Duration::from_millis(1500));
+                    sleep_unless_stopped(&stop, Duration::from_millis(2000));
                     let snapshot = collector.snapshot(6);
                     if let Ok(mut slot) = latest.lock() {
                         *slot = Some(snapshot);

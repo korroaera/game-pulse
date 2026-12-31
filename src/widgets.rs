@@ -273,12 +273,6 @@ pub fn draw_gauge(painter: &Painter, rect: Rect, theme: &Theme, gauge: &Gauge) {
     };
     if gauge.value.is_some() && fraction > 0.005 {
         let points = arc_points(center, radius, START, SWEEP * fraction, 64);
-        for (extra, alpha) in [(pen * 1.9, 28u8), (pen * 1.35, 55u8)] {
-            painter.add(Shape::line(
-                points.clone(),
-                Stroke::new(extra, with_alpha(color, alpha)),
-            ));
-        }
         painter.add(Shape::line(points.clone(), Stroke::new(pen, color)));
         painter.circle_filled(points[0], pen / 2.0, color);
         painter.circle_filled(points[points.len() - 1], pen / 2.0, color);
@@ -495,7 +489,7 @@ pub fn draw_graph(
         let points = drawn_points(raw);
         let mut mesh = Mesh::default();
         for (i, point) in points.iter().enumerate() {
-            mesh.colored_vertex(*point, with_alpha(item.color, 60));
+            mesh.colored_vertex(*point, with_alpha(item.color, 32));
             mesh.colored_vertex(pos2(point.x, plot.max.y), with_alpha(item.color, 0));
             if i > 0 {
                 let a = (2 * (i - 1)) as u32;
@@ -504,11 +498,7 @@ pub fn draw_graph(
             }
         }
         clipped.add(Shape::mesh(mesh));
-        clipped.add(Shape::line(
-            points.clone(),
-            Stroke::new(7.0, with_alpha(item.color, 40)),
-        ));
-        clipped.add(Shape::line(points, Stroke::new(2.2, item.color)));
+        clipped.add(Shape::line(points, Stroke::new(2.0, item.color)));
     }
 
     let caption_width = text_width(painter, view.caption, &font(11.0));

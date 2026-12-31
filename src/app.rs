@@ -146,6 +146,9 @@ pub struct GamePulse {
     overlay_zoom: f32,
     /// Images restantes pendant lesquelles on renvoie la taille à l'overlay après un changement de zoom.
     overlay_fix: u8,
+    /// Images dessinées depuis l'ouverture de l'overlay : la fenêtre reste cachée au début
+    /// pour ne pas montrer un rectangle blanc avant sa première image.
+    overlay_age: u8,
     last_frame: Instant,
     /// Haut du graphique réseau, en octets par seconde.
     net_scale: f32,
@@ -220,6 +223,7 @@ impl GamePulse {
             moving: false,
             overlay_zoom: 0.0,
             overlay_fix: 0,
+            overlay_age: 0,
             last_frame: Instant::now(),
             net_scale: display::net_axis_max(0.0) as f32,
             popup: None,
@@ -343,6 +347,7 @@ impl GamePulse {
     fn toggle_overlay(&mut self) {
         self.overlay_open = !self.overlay_open;
         self.overlay_shadow_done = false;
+        self.overlay_age = 0;
         if self.overlay_open {
             self.overlay_start = None;
         }
@@ -559,7 +564,7 @@ impl GamePulse {
                 .unwrap_or_default(),
             match gpu {
                 Some(g) => short_gpu_name(&g.name),
-                None => "pas de carte NVIDIA".to_string(),
+                None => "carte graphique non détectée".to_string(),
             },
             format!("{:.1} / {:.0} Go", sample.ram_used_gb, sample.ram_total_gb),
             match gpu.and_then(|g| g.vram_used_mb.zip(g.vram_total_mb)) {
@@ -595,7 +600,7 @@ impl GamePulse {
             )
         } else if sample.gpu.is_none() {
             (
-         "Carte NVIDIA non détectée : seules les mesures du processeur et de la mémoire sont disponibles."
+         "Carte graphique non détectée : seules les mesures du processeur, de la mémoire et du réseau sont disponibles."
       .to_string(),
   theme.dim,
      )
@@ -1732,12 +1737,18 @@ impl GamePulse {
             .with_transparent(true)
             .with_always_on_top()
             .with_taskbar(false)
-            .with_resizable(false);
+            .with_resizable(false)
+            .with_visible(self.overlay_age >= 3);
         if let Some(p) = self.overlay_start {
             // egui multiplie lui-même la position et la taille par le zoom.
             builder = builder.with_position(p / zoom.max(0.1));
         }
 
+        // Caché pendant les 3 premières images, puis affiché une fois dessiné.
+        if self.overlay_age < 3 {
+            self.overlay_age += 1;
+            ctx.request_repaint();
+        }
         let mut close = false;
         let mut outer: Option<Rect> = None;
         ctx.show_viewport_immediate(
@@ -1799,6 +1810,7 @@ impl GamePulse {
             }
         }
         if close {
+            self.overlay_age = 0;
             self.overlay_shadow_done = false;
             self.overlay_open = false;
             self.settings.overlay = false;
@@ -1920,6 +1932,9 @@ impl eframe::App for GamePulse {
         let minimized = ctx.input(|i| i.viewport().minimized).unwrap_or(false);
         let wanted = if minimized && !self.overlay_open {
             2
+        } else if minimized {
+            // Fenêtre réduite, overlay ouvert (en jeu) : l'overlay change 4 fois par seconde.
+            5
         } else if active {
             fps
         } else {
@@ -2055,11 +2070,15 @@ pub fn run(args: Vec<String>) -> i32 {
     }
 
     let settings_path = settings::settings_path();
-    let settings = if selftest_mode {
+    let mut settings = if selftest_mode {
         Settings::default()
     } else {
         settings::load(&settings_path)
     };
+    // --overlay : ouvre l'overlay des le lancement (utile pour les controles).
+    if args.iter().any(|a| a == "--overlay") {
+        settings.overlay = true;
+    }
     let layout = layouts::get(&settings.layout);
     let zoom =
         display::effective_zoom(display::size_preset(&settings.size).zoom, layout.size, None);
@@ -2105,7 +2124,11 @@ pub fn run(args: Vec<String>) -> i32 {
         }
         Ok(()) => 0,
         Err(error) => {
-            eprintln!("Game Pulse n'a pas pu démarrer : {error}");
+            let message = format!(
+                "Game Pulse n'a pas pu démarrer.\n\n{error}\n\nVérifie que le pilote de ta carte graphique est à jour (NVIDIA, AMD ou Intel) : Game Pulse a besoin d'OpenGL 2 ou plus récent. Il ne tourne pas dans une machine virtuelle sans accélération graphique."
+            );
+            eprintln!("{message}");
+            window_fx::show_error("Game Pulse", &message);
             1
         }
     }

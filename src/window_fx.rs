@@ -13,6 +13,7 @@ mod sys {
     unsafe extern "system" {
         pub fn FindWindowW(class: *const u16, title: *const u16) -> isize;
         pub fn GetWindowThreadProcessId(window: isize, pid: *mut u32) -> u32;
+        pub fn MessageBoxW(window: isize, text: *const u16, title: *const u16, kind: u32) -> i32;
         pub fn IsZoomed(window: isize) -> i32;
         pub fn SetWindowPos(
             window: isize,
@@ -69,6 +70,24 @@ pub fn own_window(title: &str) -> Option<isize> {
     {
         let _ = title;
         None
+    }
+}
+
+/// Affiche un message d'erreur à l'écran (le programme n'a pas de console).
+pub fn show_error(title: &str, text: &str) {
+    #[cfg(windows)]
+    {
+        const MB_OK_ICONERROR: u32 = 0x10;
+        let wide = |s: &str| -> Vec<u16> { s.encode_utf16().chain(std::iter::once(0)).collect() };
+        let (text, title) = (wide(text), wide(title));
+        // SAFETY : chaînes terminées par un zéro, valables pendant l'appel.
+        unsafe {
+            sys::MessageBoxW(0, text.as_ptr(), title.as_ptr(), MB_OK_ICONERROR);
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        eprintln!("{title} : {text}");
     }
 }
 

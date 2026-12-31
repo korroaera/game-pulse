@@ -101,7 +101,7 @@ pub static THEMES: [Theme; 12] = [
         0xc99a92,
         [0xff3b3b, 0xff9f1a],
         [0xffb020, 0xff4d2d, 0xff0a54],
-        [0xff9f1a, 0xff3b3b, 0xffd60a],
+        [0xff9f1a, 0xff3b3b, 0x7ad7ff],
     ),
     theme(
         "ocean",
@@ -111,7 +111,7 @@ pub static THEMES: [Theme; 12] = [
         0x8fb4d1,
         [0x00b4ff, 0x00ffd5],
         [0x00b4ff, 0x7b61ff, 0xff4d8d],
-        [0x00b4ff, 0x00ffd5, 0x7b61ff],
+        [0x00b4ff, 0x35ff9a, 0xa08bff],
     ),
     theme(
         "sunset",
@@ -131,7 +131,7 @@ pub static THEMES: [Theme; 12] = [
         0xc9b88a,
         [0xffc400, 0xff8f00],
         [0xffc400, 0xff8f00, 0xff3d00],
-        [0xffc400, 0xff8f00, 0xfff176],
+        [0xffc400, 0xff5a1f, 0x6ee7c8],
     ),
     theme(
         "matrix",
@@ -151,7 +151,7 @@ pub static THEMES: [Theme; 12] = [
         0x9ab8d6,
         [0x7fd8ff, 0xcfefff],
         [0x7fd8ff, 0xb0a8ff, 0xff6b8b],
-        [0x7fd8ff, 0xb0a8ff, 0x8fffd0],
+        [0x7fd8ff, 0xff8fb0, 0xb6f56a],
     ),
     theme(
         "lava",
@@ -181,7 +181,7 @@ pub static THEMES: [Theme; 12] = [
         0xa8a8a8,
         [0xffffff, 0xc8c8c8],
         [0xe8e8e8, 0xffb020, 0xff3030],
-        [0xffffff, 0x9aa0a6, 0x7d8590],
+        [0xffffff, 0xffb020, 0x8a929c],
     ),
     theme(
         "snow",
@@ -189,9 +189,9 @@ pub static THEMES: [Theme; 12] = [
         [0xeef1f8, 0xe4e9f4, 0xffffff, 0xc9d1e6, 0xe1e6f2],
         0x1a1d2e,
         0x5a607a,
-        [0x0a7cff, 0x7a3cff],
-        [0x0a7cff, 0x8a3cff, 0xe5174f],
-        [0x0a7cff, 0x7a3cff, 0x00a86b],
+        [0x0a62e6, 0x7a3cff],
+        [0x0a62e6, 0x8a3cff, 0xe5174f],
+        [0x0b5fd1, 0x7a3cff, 0x007a52],
     ),
 ];
 
@@ -280,6 +280,42 @@ mod tests {
         assert!(!exists("bizarre"));
         assert_eq!(get("inconnu").key, DEFAULT_THEME);
         assert_eq!(get("gold").label, "Gold");
+    }
+
+    fn distance(a: Color32, b: Color32) -> f64 {
+        let d = |x: u8, y: u8| (x as f64 - y as f64).powi(2);
+        (d(a.r(), b.r()) + d(a.g(), b.g()) + d(a.b(), b.b())).sqrt()
+    }
+
+    #[test]
+    fn couleurs_lisibles_dans_tous_les_themes() {
+        for t in THEMES.iter() {
+            for (name, color) in [
+                ("courbe CPU", t.cpu),
+                ("courbe GPU", t.gpu),
+                ("courbe RAM", t.ram),
+                ("accent", t.accent),
+                ("accent 2", t.accent2),
+                ("texte secondaire", t.dim),
+                ("jauge calme", t.low),
+                ("jauge à fond", t.high),
+            ] {
+                let ratio = contrast(color, t.card);
+                assert!(
+                    ratio >= 4.5,
+                    "{} : {name} trop peu contrasté ({ratio:.1})",
+                    t.key
+                );
+            }
+            assert!(contrast(t.text, t.card) >= 7.0, "{} : texte", t.key);
+            for (a, b, name) in [
+                (t.cpu, t.gpu, "CPU/GPU"),
+                (t.cpu, t.ram, "CPU/RAM"),
+                (t.gpu, t.ram, "GPU/RAM"),
+            ] {
+                assert!(distance(a, b) >= 90.0, "{} : {name} trop proches", t.key);
+            }
+        }
     }
 
     #[test]
