@@ -185,6 +185,8 @@ pub struct GamePulse {
     shadow_done: bool,
     /// Idem pour la fenêtre de l'overlay (recommencé à chaque ouverture).
     overlay_shadow_done: bool,
+    /// Redimensionnement en cours (bords et coins de la fenêtre principale).
+    resize_drag: Option<window_fx::ResizeDrag>,
     /// Contrôle du ventilateur de la carte graphique (None : pas de carte NVIDIA avec ventilateur).
     fans: Option<FanController<NvmlFans>>,
     /// Vitesse choisie sur le curseur, en pourcentage.
@@ -259,6 +261,7 @@ impl GamePulse {
             menu_open: false,
             shadow_done: false,
             overlay_shadow_done: false,
+            resize_drag: None,
             fans: NvmlFans::new().map(FanController::new),
             fan_target: 50,
             fan_guard: None,
@@ -891,7 +894,7 @@ impl GamePulse {
         painter.text(
             pos2(origin.x + width + 10.0, cy + 7.0),
             Align2::LEFT_CENTER,
-            format!("v{}", VERSION),
+            format!("v{}", crate::updater::short_version(VERSION)),
             font(11.0),
             theme.dim,
         );
@@ -1813,7 +1816,7 @@ impl GamePulse {
     }
 
     /// Zones sur les bords de la fenêtre pour la redimensionner (elle n'a pas de bordure Windows).
-    fn resize_handles(&self, ui: &Ui, ctx: &egui::Context, full: Rect) {
+    fn resize_handles(&mut self, ui: &Ui, ctx: &egui::Context, full: Rect) {
         let edge = 6.0;
         let corner = 14.0;
         let zones = [
@@ -1879,8 +1882,46 @@ impl GamePulse {
                 ctx.set_cursor_icon(cursor);
             }
             if response.drag_started() {
-                ctx.send_viewport_cmd(ViewportCommand::BeginResize(direction));
+                // La fenêtre n'a plus de cadre Windows : on la redimensionne nous-mêmes, à la souris.
+                let (_, (min_w, min_h)) = self.page_sizes();
+                let scale = ctx.pixels_per_point();
+                let press = ctx.input(|i| i.pointer.press_origin()).map(|origin| {
+                    [
+                        (origin.x * scale).round() as i32,
+                        (origin.y * scale).round() as i32,
+                    ]
+                });
+                let min = [(min_w * scale).ceil() as i32, (min_h * scale).ceil() as i32];
+                self.resize_drag = window_fx::own_window(APP_NAME).and_then(|window| {
+                    window_fx::begin_resize(window, Self::resize_edges(direction), min, press)
+                });
+                if self.resize_drag.is_none() {
+                    ctx.send_viewport_cmd(ViewportCommand::BeginResize(direction));
+                }
             }
+            if response.dragged() || response.drag_stopped() {
+                if let Some(drag) = self.resize_drag {
+                    drag.update();
+                    ctx.request_repaint();
+                }
+            }
+            if response.drag_stopped() {
+                self.resize_drag = None;
+            }
+        }
+    }
+
+    /// Bords qui bougent pour chaque poignée : `[gauche, haut, droite, bas]`.
+    fn resize_edges(direction: ResizeDirection) -> [bool; 4] {
+        match direction {
+            ResizeDirection::West => [true, false, false, false],
+            ResizeDirection::North => [false, true, false, false],
+            ResizeDirection::East => [false, false, true, false],
+            ResizeDirection::South => [false, false, false, true],
+            ResizeDirection::NorthWest => [true, true, false, false],
+            ResizeDirection::NorthEast => [false, true, true, false],
+            ResizeDirection::SouthWest => [true, false, false, true],
+            ResizeDirection::SouthEast => [false, false, true, true],
         }
     }
 

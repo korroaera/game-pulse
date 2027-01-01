@@ -1,7 +1,7 @@
 ﻿; Installateur de Game Pulse (Inno Setup).
-; Compiler : ISCC.exe /DAppVersion=1.3.1 installer\GamePulse.iss  (après avoir mis GamePulse.exe dans dist\)
+; Compiler : ISCC.exe /DAppVersion=1.4 installer\GamePulse.iss  (après avoir mis GamePulse.exe dans dist\)
 #ifndef AppVersion
-  #define AppVersion "1.3.1"
+  #define AppVersion "1.4"
 #endif
 
 [Setup]
@@ -31,7 +31,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 ; Même nom que le verrou de l'application : l'installateur demande de la fermer si elle est ouverte.
 AppMutex=GamePulse-single-instance
-VersionInfoVersion={#AppVersion}
+VersionInfoVersion={#AppVersion}.0.0
 VersionInfoProductName=Game Pulse
 VersionInfoDescription=Installateur de Game Pulse
 

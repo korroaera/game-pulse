@@ -74,6 +74,15 @@ pub fn parse_version(text: &str) -> Option<(u32, u32, u32)> {
     Some((major, minor, patch))
 }
 
+/// Numéro de version tel qu'on l'affiche : « 1.4.0 » devient « 1.4 », « 2.0.0 » devient « 2.0 ».
+/// (Cargo veut trois chiffres, mais les versions de Game Pulse s'écrivent avec deux.)
+pub fn short_version(version: &str) -> String {
+    match version.strip_suffix(".0") {
+        Some(short) if short.contains('.') => short.to_string(),
+        _ => version.to_string(),
+    }
+}
+
 /// Vrai si `latest` est strictement plus récent que `current`.
 pub fn is_newer(latest: &str, current: &str) -> bool {
     match (parse_version(latest), parse_version(current)) {
@@ -813,6 +822,21 @@ mod tests {
         assert!(!is_newer("1.1.9", "1.2.0"));
         assert!(!is_newer("bizarre", "1.2.0"));
         assert!(!is_newer("1.3.0", "bizarre"));
+    }
+
+    #[test]
+    fn numero_affiche_sur_deux_chiffres() {
+        assert_eq!(short_version("1.4.0"), "1.4");
+        assert_eq!(short_version("2.0.0"), "2.0");
+        assert_eq!(short_version("1.9.0"), "1.9");
+        assert_eq!(short_version("1.4"), "1.4");
+        assert_eq!(short_version("1.4.1"), "1.4.1");
+        assert_eq!(short_version("1.0"), "1.0");
+        // « 1.4 » et « 1.4.0 » sont le même numéro pour la mise à jour ; 1.4 est plus récent que 1.3.1.
+        assert!(!is_newer("1.4", "1.4.0"));
+        assert!(is_newer("1.4", "1.3.1"));
+        assert!(is_newer("1.9", "1.4"));
+        assert!(is_newer("2.0", "1.9"));
     }
 
     #[test]
